@@ -1,6 +1,6 @@
-![RRMODS v1.0.0](images/rrmods-social-preview.png)
+![RRMODS](images/rrmods-social-preview.png)
 
-# RRMODS v1.0.0 for the Pioneer XDJ-RR
+# RRMODS v1.1.0 for the Pioneer XDJ-RR
 
 **Features that were already in the XDJ-RR, switched on, plus a few new ones.** RRMODS runs from a
 USB stick, in RAM only. It doesn't install anything, and powering the unit off and on brings
@@ -28,8 +28,13 @@ along with a lot more.
 | **Reverse and slip reverse** | SHIFT + DELETE |
 | **Vinyl brake and spin-up** | SHIFT + AUX knob, per deck |
 | **3-band waveforms** (scrolling and the overview) | On by default; MODS menu > Waveform |
+| **Playhead to the left** (new in 1.1.0): more of the track ahead | On by default; MODS menu > Playhead |
+| **Beat jump pages 3 and 4** (new): jump 16, 32, 64 or 128 beats | Press BEAT JUMP again on page 2 |
+| **Stems** (new): mute vocals, harmonics or drums | Hold BEAT LOOP for 0.5 s, then the pads |
+| **Channel EQ like a DJM-600** (new): boost up to +12 dB | MODS menu > Mixer > Channel EQ |
+| **Beat FX on MIC or AUX** (new) | SHIFT + the Beat FX channel switch |
 | **FLAC playback** | Just play FLAC files |
-| **Key notation**: Camelot, classic, Open Key | MODS menu > Keys |
+| **Key notation**: Camelot, classic, Open Key; loaded decks change at once | MODS menu > Keys |
 | **MODS menu** | SHIFT + MENU |
 | **Screenshots** | SHIFT + TAG LIST |
 | **Load splash**: version, link, mods loaded | Shows for 3 s after loading |
@@ -42,7 +47,7 @@ along with a lot more.
 
 You need a USB stick formatted **FAT32**.
 
-1. Download [`RRMODS-v1.0.0.zip`](RRMODS-v1.0.0.zip) (also under [Releases](../../releases)) and unzip it.
+1. Download [`RRMODS-v1.1.0.zip`](RRMODS-v1.1.0.zip) (also under [Releases](../../releases)) and unzip it.
 2. Copy **`autoexec.bin`** and **`RRMODS.txt`** to the **root** of the stick, not into a folder.
    Your music can be on the same stick.
 3. Power on the XDJ-RR and wait until it has **fully booted**.
@@ -178,7 +183,7 @@ buttons for them. RRMODS puts them on SHIFT, on each deck:
 |---|---|
 | **SHIFT + MEMORY** | **SLIP** on / off for that deck. The playhead turns yellow while the track plays on in the background. |
 | **SHIFT + DELETE** | **REV**: reverse on / off. **With SLIP on, hold it**: the track plays backwards, and when you let go it jumps back to where it would have been (the "censor" effect). Ends by itself after 8 beats. |
-| **SHIFT + AUX knob** | **Vinyl brake / spin-up time** for that deck: fully left = instant (stock), centre about 0.3 s, fully right about 5.5 s for a full stop or start. |
+| **SHIFT + AUX knob** | **Vinyl brake / spin-up time** for that deck: fully left = instant (stock), centre about 0.3 s, fully right about 5.5 s for a full stop or start. The time shows on screen (`BRAKE D1`, `330 ms`) while you turn. |
 
 With SLIP on, scratch or hold reverse, then let go, and the track carries on as if you never
 touched it. While SHIFT is held, MEMORY and DELETE don't touch your memory cues. Without
@@ -204,6 +209,64 @@ your stick and never writes anything to it. Tracks exported by older rekordbox v
 that analysis) keep the stock waveform; export them again from a recent rekordbox. Switch
 between 3-BAND and STOCK in **MODS menu > Waveform**.
 
+### Playhead to the left
+
+The PLAY screen's playhead line moves from the middle to about a quarter in from the left, so you
+see more of the track ahead (391 columns instead of 268) at the same zoom. The waveform, beat
+marks, cue marks and the 3-band move with it, and the line keeps its colours (yellow with SLIP
+on). Switch between LEFT and CENTRE (stock) in **MODS menu > Playhead**.
+
+### Beat jump pages 3 and 4
+
+In beat jump pad mode, the BEAT JUMP button switches pages 1 and 2 as stock. Press it again on
+page 2 for **page 3**: pads −16 / +16 / −32 / +32 beats. Press it on page 3 for **page 4**:
+−64 / +64 / −128 / +128. Press it on page 4 to go back to page 1. Left pads jump back, right pads
+forward.
+
+The screen shows the page (`PAGE 3`) and each jump (`JUMP −16`) on the MODS menu readout; the
+BEAT JUMP LED blinks on page 3, and more slowly on page 4. Jumps work while
+playing or paused, move a running loop along, and wait for the beat with QUANTIZE on, like the
+stock pads. Very quick repeated presses can be skipped while the previous jump is still under
+way. Another pad-mode button, a track load or SHIFT + pad leaves pages 3 and 4.
+
+### Stems
+
+RRMODS plays stems made by [**OverCue**](https://overcue.gg) for your rekordbox USB: the stems
+banks and the `CDJMODS/index.json` file that OverCue Desktop writes to the stick. Make them with
+a **44.1 kHz profile** (the CDJ-2000NXS2 FLAC or the CDJ-2000NXS WAV one), not OverCue's default
+CDJ-3000 profile: its 96 kHz banks are not supported yet. The stems must be on the same stick as
+the tracks. Tracks with stems get a teal four-bar mark in the MODS browser,
+and the stock browser shows a small **STEMS** badge while its cursor is on one.
+
+**Hold BEAT LOOP for 0.5 s** on a deck with stems: the four pads become stem switches.
+
+| Pad | Does |
+|---|---|
+| 1 | Vocals on / off |
+| 2 | Harmonics on / off |
+| 3 | Drums on / off |
+| 4 | Bypass: the full mix (your mutes are kept for when you leave bypass) |
+
+The pads light while that stem plays; BEAT LOOP blinks while a stem is muted. A short press of
+BEAT LOOP stays stock. HOT CUE, BEAT LOOP, BEAT JUMP or SLIP LOOP leave stems mode; the mutes stay
+until you change them or load another track. After each load RRMODS checks the stems' timing
+against the player's own sound; until that check has passed, the deck plays its stock sound.
+
+### Channel EQ like a DJM-600
+
+The stock channel EQ boosts only +6 dB. **MODS menu > Mixer > Channel EQ: DJM600** lets each EQ
+knob boost up to **+12 dB** like a DJM-600, in both UTILITY **EQ CURVE** settings: EQ (−26 /
++12 dB) and ISOLATOR (kill / +12 dB). Fully left and the centre stay exactly stock, and changing
+EQ CURVE in UTILITY keeps the boost. It starts on STOCK; set `eqcurve = djm600` to start on DJM600.
+**A +12 dB boost can clip the master on a loud track: use TRIM.**
+
+### Beat FX on MIC or AUX
+
+The Beat FX channel switch reaches CH1, CH2 and MASTER. **Hold SHIFT and move the switch** to its
+leftmost position for **MIC**, to the middle for **AUX**; without SHIFT the switch works as stock.
+**MODS menu > Mixer > Beat FX channel** does the same (SWITCH / MIC / AUX). Mind feedback with
+Echo or Reverb on a live mic.
+
 ### FLAC
 
 FLAC files play like WAV, from your rekordbox library or from folder browsing. Folder browsing
@@ -214,7 +277,8 @@ it) so FLACs show up in folder view.
 ### Key notation
 
 **MODS menu > Keys**: AS EXPORTED, CAMELOT (1A–12B), CLASSIC (Abm, B, F#m…) or OPEN KEY (1m–12d),
-whatever rekordbox exported. Only the displayed name changes.
+whatever rekordbox exported. Only the displayed name changes, and decks already loaded change at
+once.
 
 ### MODS menu
 
@@ -224,9 +288,9 @@ is open, the knob and BACK work only the menu, and every other control works as 
 menu closes by itself after 20 s, or when you press LOAD, BROWSE, TAG LIST, INFO, MENU or a
 source button.
 
-Items: Beat FX mod, Beat FX, Beat FX extra, Color FX, Color FX bank, Waveform, Keys, Deck
-settings, Info, Screenshot, Browser, Close. **Info** shows the version, which modules run, and
-the player's CPU and memory.
+Items: Beat FX mod, Beat FX, Beat FX extra, Color FX, Color FX bank, Waveform, Playhead, Keys,
+Deck settings, Mixer, Info, Screenshot, Browser, Close. **Info** shows the version, which modules
+run, and the player's CPU and memory; TURN on Info shows the load splash again.
 
 Changes in the menu are **not saved**. After a power-off, `RRMODS.txt` decides again.
 
@@ -271,6 +335,10 @@ on. The most useful lines:
 | `slip` | `on` / `off`: the SHIFT slip controls and Deck settings |
 | `slipkeep` | `on` / `off`: SLIP after load |
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |
+| `screen`, `playhead` | `on` / `off`: MODS menu > Playhead; `left` / `centre` |
+| `jump` | `on` / `off`: beat jump pages 3 and 4 |
+| `stems` | `on` / `off`: stems playback |
+| `mixer`, `eqcurve` | `on` / `off`: MODS menu > Mixer; Channel EQ start value `stock` / `djm600` |
 | `keys` | `exported`, `camelot`, `classic`, `openkey`, `off` |
 | `flac` | `on` / `off` |
 | `browse`, `browser` | library reader (needed for Screenshot) `on` / `off`; `stock` / `mods` |
@@ -296,10 +364,21 @@ power-on.
   effects. RRMODS is made for standalone USB play.
 - **Live use:** test your setup at home first. If anything ever seems wrong, a power cycle
   takes the unit back to stock.
+- **Known issues:**
+  - Beat jump **page 4**: quick presses one right after another can be missed. Press at an even
+    pace.
+  - **Stems**: after a long jump (beat jump page 3 or 4), a muted stem can be heard
+    for a moment before the mute catches up.
+  - **Key notation**: when a USB stick goes in or out, the key text on the decks can flicker
+    for a moment between the exported style and the one you chose in MODS menu > Keys.
+- **Screen saver and auto standby:** in our tests they behaved as on a stock unit. With a track
+  loaded and paused, the player's screen saver timer was set to about 100 minutes, and auto
+  standby did not come with USB sticks in (the same without the mods). With no tracks loaded and
+  no USB sticks in, auto standby came after about 40 minutes.
 - **The stick gets a log folder** `RRMODS_LOG/attempt-N/` each time you insert it, for bug
-  reports. **Delete the `RRMODS_LOG` folder now and then:** v1.0.0 makes at most 100 attempt
-  folders, and once `attempt-100` exists the mods no longer load from that stick (nothing is
-  changed on the unit). Deleting the folder is always safe.
+  reports. After `attempt-100` the folders move into `RRMODS_LOG/old-1/` (then `old-2`, ...) and
+  the count starts again. Delete the `RRMODS_LOG` folder now and then to save space; it is always
+  safe.
 
 ## Troubleshooting
 
@@ -320,8 +399,8 @@ others still work.
 **No log folder at all?** The stick must be FAT32, with `autoexec.bin` and `RRMODS.txt` in the
 root, inserted after the unit has fully booted.
 
-**Worked before, now nothing loads and no new attempt folder appears?** `RRMODS_LOG` has reached
-`attempt-100`. Delete the `RRMODS_LOG` folder and insert the stick again.
+**Still on v1.0.0, and nothing loads with no new attempt folder?** v1.0.0 stops at `attempt-100`.
+Update to this version, or delete the `RRMODS_LOG` folder and insert the stick again.
 
 **Bug reports:** open a [GitHub issue](../../issues) and attach the whole `RRMODS_LOG` folder.
 Please don't send bug reports through social media.
@@ -340,7 +419,9 @@ Made by **Johan Li** ([linktr.ee/djjohanli](https://linktr.ee/djjohanli)). Co-au
 **Claude** (Anthropic's AI assistant): the reverse engineering, code, tests and documentation
 were done together with Claude.
 
-Thanks to OpticMystic's [XZ Mods](https://github.com/OpticMystic/XZ-Mods) for the rekordbox library
+Stems play from banks in **OverCue**'s public stems format
+([OverCue-gg/overcue-stems-format](https://github.com/OverCue-gg/overcue-stems-format), MIT);
+RRMODS reads the format with its own code. Thanks to OpticMystic's [XZ Mods](https://github.com/OpticMystic/XZ-Mods) for the rekordbox library
 reader and layered waveform code (MIT, © VJ.Tools), and to [dr_flac](https://github.com/mackron/dr_libs)
 by David Reid (public domain / MIT-0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

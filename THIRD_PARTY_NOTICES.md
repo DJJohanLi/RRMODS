@@ -1,4 +1,4 @@
-# Third-party notices for RRMODS v1.0.0
+# Third-party notices for RRMODS
 
 RRMODS (c) Johan Li, GPL-3.0-or-later (see LICENSE). It includes code from these projects.
 
