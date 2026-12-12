@@ -1,0 +1,21 @@
+# XZ Mods upstream pin for XDJ-RR Mods. Written by tools/xz_sync.sh sync; do not edit.
+repo https://github.com/OpticMystic/XZ-Mods
+commit 983a9cd1d686539744d7568695c7aaf1286108b3
+base source/xdj-xz-toolkit/mods
+# sha256  path (relative to base; copy in third_party/xz/upstream/)
+1a9892c4263c310ecf18b3553e4da3cfc62cea23e4d5855c2f26f9556dd0b532  pdb/.gitignore
+d95ba6c9e133afe4f82640793e721d54955cfc284c1204d8fef43d8747fa0145  pdb/README.md
+362e9798b9eae54bd11092783f299f6c41850468c25d2b1ba9745429be30f395  pdb/cross_check.py
+936d756597fe88203fab566353224e3f2ff134003c4bf596a6a77d92d2a34112  pdb/generate_unicode.py
+fc1dc317ec8d5e82249f87f13fcc48bc0c0414c851c87df185cec0964a077275  pdb/make_fixture.py
+8a109f39f300955c6e905b3cb49f83ab2aa144e40cb7c3edb08feba7e0eb7928  pdb/pdb.c
+5b14ef744704f7e434432bf4ec0ff4b3da1e982307c5da997469372686703d06  pdb/pdb.h
+269247bd709286c6fde06e0beb1d17356aa6266f33deb6eeae513662df554bbf  pdb/pdb_dump.c
+f92bf86fe964ac441b115207b0727e5f849a6d8c8a9276f10f56953338f2c80e  pdb/test_pdb.c
+b5bc2a757179c917e43315b19aff3cf713b005cd3b8806aa82eb83bc33bf4f9c  pdb/unicode_fold.h
+d4a780eb0b83fde2d585c142a1b0888fc975a5f2b57fdb28bf5a53405bd9114b  pdb/verify.py
+5bbe0d421927d9e58cd2b7410443d62819b6521fd1f5a2c7a2340b2f05d431d9  ui/layered_wave.c
+d1ad147b2912b15bfc4fa348a08664bf98d32347a456f3a7a8d89ccbc976a7a6  ui/layered_wave.h
+e69e815fd01a7bbfa4151a49a3493e385f6d1d231260ef0f5976ebe4642759df  ui/layered_wave_source.c
+e2cc386541042746e30a5c12e3a8660bd6cdfdf7d9da0e5de2d9a6b3daeebba9  ui/layered_wave_source.h
+51c6fe3a6d1107c0ea0961b97827c21cfd0caf455be84a3f466e491075719970  ui/pixel_font.h

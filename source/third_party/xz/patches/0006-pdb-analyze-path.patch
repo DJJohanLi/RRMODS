@@ -1,0 +1,32 @@
+From: Johan Li <350298747+DJJohanLi@users.noreply.github.com>
+Subject: [PATCH] pdb: the track's analysis path (string 14)
+
+rekordbox stores each track's analysis file in the track row (string 14,
+/PIONEER/USBANLZ/Pxxx/xxxxxxxx/ANLZ0000.DAT). Decode it as analyze_path, so
+a reader can open the right ANLZ folder directly instead of reading every
+folder's PPTH to find it. Optional: a row whose string 14 does not decode
+keeps an empty analyze_path and is otherwise read as before.
+
+--- a/pdb/pdb.h
++++ b/pdb/pdb.h
+@@ -16,6 +16,7 @@
+     uint16_t duration_seconds;
+     uint8_t rating, color_id;
+     pdb_text title, artist, album, genre, key, label, color, file_path, artwork_path, date_added;
++    pdb_text analyze_path; /* XDJ-RR Mods: string 14, /PIONEER/USBANLZ/.../ANLZ0000.DAT */
+ } pdb_track;
+ typedef struct {
+     uint32_t id, parent_id, sort_order;
+--- a/pdb/pdb.c
++++ b/pdb/pdb.c
+@@ -399,6 +399,10 @@
+         int rc = decode(d, r + offset, n - offset, texts[i]);
+         if (rc) return rc;
+     }
++    {   /* XDJ-RR Mods: string 14, the analysis path; optional (empty if it does not decode) */
++        size_t offset = u16(r + 0x5e + 14 * 2);
++        if (offset >= n || decode(d, r + offset, n - offset, &t.analyze_path)) t.analyze_path.data = NULL, t.analyze_path.len = 0;
++    }
+     const uint32_t types[] = {2, 3, 1, 5, 4, 6, 13};
+     const uint32_t ids[] = {t.artist_id, t.album_id, t.genre_id, t.key_id, t.label_id, t.color_id, t.artwork_id};
+     pdb_text *names[] = {&t.artist, &t.album, &t.genre, &t.key, &t.label, &t.color, &t.artwork_path};

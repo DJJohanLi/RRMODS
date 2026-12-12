@@ -1,0 +1,12 @@
+# Files vendored pristine from XZ Mods (OpticMystic/XZ-Mods, source/xdj-xz-toolkit/mods).
+# One pattern per line, relative to that folder. A trailing / means the whole folder.
+# tools/xz_sync.sh copies every match byte for byte into third_party/xz/upstream/ and
+# records its SHA-256 in UPSTREAM.lock. Binary assets are never vendored.
+#
+# Only the files the build uses (all MIT).
+pdb/
+ui/layered_wave.c
+ui/layered_wave.h
+ui/layered_wave_source.c
+ui/layered_wave_source.h
+ui/pixel_font.h

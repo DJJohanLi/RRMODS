@@ -1,0 +1,96 @@
+# RRMODS v1.1.0 settings for the Pioneer XDJ-RR (firmware 1.08).
+# Keep this file in the root of the stick, next to autoexec.bin.
+# Without it, autoexec.bin does nothing. One "name = value" per line;
+# everything after # is ignored. Full list: README.md.
+#
+# Insert the stick after the unit has fully booted. Power off = back to stock.
+# Set Power Management OFF in UTILITY: waking from standby is a fresh boot,
+# without the mods.
+
+# --- Beat FX ---------------------------------------------------------------
+# All 8 Beat FX: hold BEAT < + > for 1.2 s, tap to choose, hold again. on / off
+rrfx = on
+# Optional: pick a Beat FX when the stick goes in (1-8 or a name, e.g. spiral)
+# rrfx_select = spiral
+
+# Free Beat FX time: SHIFT + turn LEVEL/DEPTH. on / off
+fxtime = on
+
+# Backspin and Rev Roll in the MODS menu (Beat FX extra). on / off / backspin / revroll
+beatx = on
+
+# --- Color FX --------------------------------------------------------------
+# Hold a Color FX button 1 s to switch banks: DUB ECHO = 1, PITCH = 2, NOISE = 3, FILTER = 4.
+# Effects: crush, sweep, space, noiseplus, pitchplus, jet, gatecomp, filterecho,
+#          tremolo, zip, classicsweep, vowel
+# Buttons: dubecho, pitch, noise, filter. "stock" = the four stock effects.
+# colorfx = off puts all buttons back to stock and turns the banks off.
+colorfx = stock
+colorfx_bank2 = filterecho dubecho, pitchplus pitch, noiseplus noise, gatecomp filter
+colorfx_bank3 = space dubecho, crush pitch, sweep noise, jet filter
+colorfx_bank4 = tremolo dubecho, zip pitch, classicsweep noise, vowel filter
+
+# PARAMETER: with the AUX gain switch OFF, the AUX knob changes each Color FX.
+# Centre = stock sound. LINE / PORTABLE = aux works as stock. on / off
+parameter = on
+
+# FX EQ: with the MIC switch OFF, the mic EQ HI / LOW knobs EQ only the effects
+# (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
+fxeq = on
+
+# --- Decks -----------------------------------------------------------------
+# SHIFT + MEMORY = SLIP, SHIFT + DELETE = REV (hold with SLIP on),
+# SHIFT + AUX = vinyl brake / spin-up time. MODS menu > Deck settings. on / off
+slip = on
+
+# 3-band waveforms (rekordbox's own analysis on the stick). on / off
+# Switch live in the MODS menu (Waveform).
+wave = on
+
+# Playhead to the left: more of the track ahead on the PLAY screen.
+# MODS menu > Playhead switches it live. screen = on / off; playhead = left / centre
+screen = on
+playhead = left
+
+# Beat jump pages 3 and 4: press BEAT JUMP again on page 2 for -16 / +16 / -32 / +32,
+# once more for -64 / +64 / -128 / +128, once more for page 1. on / off
+jump = on
+
+# Stems (OverCue stems banks on the stick, CDJMODS/index.json): hold BEAT LOOP
+# 0.5 s, pads 1-3 mute vocal / harmonics / drums, pad 4 = full mix. on / off
+stems = on
+
+# FLAC playback. on / off
+flac = on
+
+# Key names: exported (as rekordbox exported them), camelot, classic, openkey.
+# Also live in the MODS menu (Keys); loaded decks change at once.
+# keys = camelot
+
+# --- Mixer -----------------------------------------------------------------
+# MODS menu > Mixer. Channel EQ: stock / djm600 (EQ knobs boost to +12 dB like a
+# DJM-600, in both UTILITY EQ CURVE modes; kill and centre stay stock; mind the
+# master level). Beat FX on MIC / AUX: hold SHIFT and move the Beat FX channel
+# switch (left = MIC, middle = AUX). mixer = on / off; eqcurve = stock / djm600
+mixer = on
+eqcurve = stock
+
+# --- MODS menu -------------------------------------------------------------
+# Splash for 3 s once the mods have loaded (needs menu = on). on / off
+splash = on
+
+# SHIFT + MENU opens / closes it (or hold INFO). on / off
+menu = on
+# How see-through the menu is: 255 = solid, lower = more see-through.
+menu_alpha = 215
+
+# Library reader: needed for Screenshot (SHIFT + TAG LIST) and the MODS browser.
+# Reads the rekordbox export, never writes. on / off
+browse = on
+# Which browser BROWSE opens: stock / mods (experimental). Live in the MODS menu.
+browser = stock
+
+# --- Logging (for bug reports) ---------------------------------------------
+# Leave these off unless asked for them in a bug report.
+cpu_log = off
+debug = off

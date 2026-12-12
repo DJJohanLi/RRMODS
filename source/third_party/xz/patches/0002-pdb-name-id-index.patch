@@ -1,0 +1,108 @@
+From: Johan Li <350298747+DJJohanLi@users.noreply.github.com>
+Subject: [PATCH 2/2] pdb: one sorted id index per name table
+
+Build one sorted id index per name table (genre, artist, album, label, key,
+colour, artwork) once in pdb_open; a track's names are then found by binary
+search. Before, every lookup-cache miss walked the whole table again:
+~3,000 table walks and 73 MB of page reads for 752 tracks (5.6-13 s on the
+XDJ-RR; ~30 ms after). Without arena room the old walk is used.
+XDJ-RR Mods d17; confirmed on hardware.
+
+--- a/pdb/pdb.c
++++ b/pdb/pdb.c
+@@ -14,6 +14,12 @@
+ #define HEAP 40u
+ struct table { uint32_t first, last; int present; };
+ struct cache { uint32_t id, type, page, start, end; int valid; };
++/* XDJ-RR Mods change: one sorted id index per name table, built once in
++ * pdb_open, so a track's names are found by binary search instead of walking
++ * the table again on every cache miss (that was quadratic: ~3,000 table walks
++ * and 73 MB of page reads for a 752-track export). */
++struct sidx { uint32_t id, page; uint16_t start, end; };
++struct sindex { struct sidx *rows; uint32_t count; int built; };
+ struct pdb {
+     pdb_read_fn read;
+     void *user;
+@@ -23,6 +29,7 @@
+     uint32_t page_size, pages, loaded[2];
+     struct table tables[TABLES];
+     struct cache cache[CACHE];
++    struct sindex index[TABLES];
+     pdb_stats stats;
+     int busy;
+ };
+@@ -262,6 +269,7 @@
+     }
+     return PDB_OK;
+ }
++static void build_index(pdb *d, uint32_t type);
+ int pdb_open(pdb **out, pdb_read_fn read, void *user, uint64_t file_size, void *arena, size_t arena_size) {
+     if (!out) return PDB_EINVAL;
+     *out = NULL;
+@@ -301,10 +309,37 @@
+         if (d->tables[type].present) return PDB_EFORMAT;
+         d->tables[type] = (struct table){u32(p + 8), u32(p + 12), 1};
+     }
++    { static const uint32_t named[] = {1, 2, 3, 4, 5, 6, 13};   /* genre, artist, album, label, key, colour, artwork */
++      for (size_t i = 0; i < sizeof(named) / sizeof(named[0]); ++i) build_index(d, named[i]); }
+     d->floor = d->used; *out = d;
+     return PDB_OK;
+ }
+ struct find { uint32_t type, id, page, start, end; pdb_text text; };
++struct collect { uint32_t type, count, cap; struct sidx *rows; };
++static int collect_row(pdb *d, const unsigned char *r, size_t n, uint32_t page, size_t at, void *user) {
++    (void)d;
++    struct collect *c = user; uint32_t id; size_t offset;
++    if (name_location(c->type, r, n, &id, &offset)) return 0;
++    if (c->rows && c->count < c->cap) c->rows[c->count] = (struct sidx){id, page, (uint16_t)at, (uint16_t)(at + n)};
++    c->count++;
++    return 0;
++}
++static int sidx_compare(const void *a, const void *b) {
++    uint32_t x = ((const struct sidx *)a)->id, y = ((const struct sidx *)b)->id;
++    return (x > y) - (x < y);
++}
++static void sort(void *p, size_t n, size_t size, int (*cmp)(const void *, const void *));
++static void build_index(pdb *d, uint32_t type) {
++    struct sindex *x = &d->index[type];
++    struct collect c = {type, 0, 0, NULL};
++    if (!d->tables[type].present || walk(d, type, 1, collect_row, &c) < 0 || !c.count) return;
++    c.rows = alloc(d, (size_t)c.count * sizeof(struct sidx));
++    if (!c.rows) return;                       /* no room: lookups walk the table as before */
++    c.cap = c.count; c.count = 0;
++    if (walk(d, type, 1, collect_row, &c) < 0 || c.count != c.cap) return;
++    sort(c.rows, c.count, sizeof(struct sidx), sidx_compare);
++    x->rows = c.rows; x->count = c.count; x->built = 1;
++}
+ static int find_row(pdb *d, const unsigned char *r, size_t n, uint32_t page, size_t at, void *user) {
+     struct find *f = user; uint32_t id; size_t offset;
+     if (name_location(f->type, r, n, &id, &offset) || id != f->id) return 0;
+@@ -315,6 +350,19 @@
+ static int lookup(pdb *d, uint32_t type, uint32_t id, pdb_text *out) {
+     *out = empty;
+     if (!id) return PDB_OK;
++    if (type < TABLES && d->index[type].built) {
++        const struct sindex *x = &d->index[type];
++        uint32_t lo = 0, hi = x->count;
++        while (lo < hi) { uint32_t mid = lo + (hi - lo) / 2; if (x->rows[mid].id < id) lo = mid + 1; else hi = mid; }
++        if (lo >= x->count || x->rows[lo].id != id) return PDB_OK;   /* not in the table: empty, as before */
++        d->stats.cache_hits++;
++        const struct sidx *e = &x->rows[lo];
++        if (load(d, 1, e->page)) { corrupt(d, e->page); return PDB_OK; }
++        uint32_t key; size_t at;
++        const unsigned char *r = d->page[1] + e->start;
++        if (name_location(type, r, (size_t)(e->end - e->start), &key, &at)) return PDB_EFORMAT;
++        return decode(d, r + at, (size_t)(e->end - e->start) - at, out);
++    }
+     struct cache *c = &d->cache[((id * 2654435761u) ^ type) % CACHE];
+     if (c->valid && c->id == id && c->type == type) {
+         d->stats.cache_hits++;
+@@ -412,7 +460,7 @@
+         swap(p + root * size, p + child * size, size); root = child;
+     }
+ }
+-static void sort(void *p, size_t n, size_t size, compare_fn cmp) {
++static void sort(void *p, size_t n, size_t size, int (*cmp)(const void *, const void *)) {
+     unsigned char *bytes = p;
+     for (size_t i = n / 2; i; --i) sift(bytes, i - 1, n, size, cmp);
+     for (size_t i = n; i > 1; --i) { swap(bytes, bytes + (i - 1) * size, size); sift(bytes, 0, i - 1, size, cmp); }

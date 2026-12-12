@@ -1,10 +1,10 @@
 # Third-party notices for RRMODS
 
-RRMODS (c) Johan Li, GPL-3.0-or-later (see LICENSE). It includes code from these projects.
+RRMODS (c) Johan Li, GPL-3.0-or-later (see LICENSE). It includes code from these projects. The source code is in `source/`; each project's licence file is also next to its code there (`source/third_party/`).
 
 ## XZ Mods (OpticMystic)
 
-https://github.com/OpticMystic/XZ-Mods, commit 983a9cd. Used: the rekordbox export.pdb reader and the layered waveform, with RR changes as patches. No MPL-licensed files are included.
+https://github.com/OpticMystic/XZ-Mods, commit 983a9cd. Used: the rekordbox export.pdb reader, the layered waveform and the 5x7 pixel font, with RR changes as patches. No MPL-licensed files are included.
 
 ```
 MIT License

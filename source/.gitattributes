@@ -1,0 +1,2 @@
+# Pristine copies of XZ Mods files must stay byte-identical to upstream (CRLF included).
+third_party/xz/upstream/** -text

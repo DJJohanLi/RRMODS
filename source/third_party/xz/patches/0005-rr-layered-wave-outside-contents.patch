@@ -1,0 +1,48 @@
+From: Johan Li <350298747+DJJohanLi@users.noreply.github.com>
+Subject: [PATCH] layered_wave_source: tracks outside Contents/
+
+rekordbox leaves a file that is already on the USB where it is, so its
+export path (PPTH, export.pdb) can be e.g. /sources-another-life/x.wav,
+not /Contents/... The track path check refused those and split() found no
+root, so such tracks never got the 3-band waveform (XDJ-RR Mods d30 run 2:
+the Another Life test files). Accept any absolute PPTH path; for a source
+without /Contents/ the root is the shortest prefix that holds
+PIONEER/USBANLZ. Tracks under Contents/ are found exactly as before.
+
+--- a/ui/layered_wave_source.c	2026-11-20 00:34:15.895133377 +0200
++++ b/ui/layered_wave_source.c	2026-11-20 00:34:15.909347908 +0200
+@@ -8,6 +8,7 @@
+ #include <string.h>
+ #include <strings.h>
+ #include <time.h>
++#include <unistd.h>
+ 
+ #define MAX_ANALYSIS (8u*1024u*1024u)
+ #define MAX_SAMPLES 1000000u
+@@ -79,7 +80,7 @@
+     }
+     if(!(o=put_utf8(out,o,cap,c)))return -1;
+    }
+-   out[o]=0;return strncmp(out,"/Contents/",10)?-1:0;
++   out[o]=0;return out[0]=='/'?0:-1;
+   }
+   if((size_t)total>n-at)return -1;
+   at+=total;
+@@ -189,6 +190,17 @@
+ }
+ static int split(const char *source,char *root,size_t cap,const char **track){
+  const char *rel=strstr(source,"/Contents/");
++ if(!rel){
++  /* A track outside Contents/ (rekordbox leaves files already on the USB where they are): the
++     root is the shortest prefix that holds PIONEER/USBANLZ. */
++  char probe[PATH_CAP];
++  for(const char *p=strchr(source+1,'/');p;p=strchr(p+1,'/')){
++   size_t k=(size_t)(p-source);
++   if(k+17>sizeof(probe))break;
++   memcpy(probe,source,k);memcpy(probe+k,"/PIONEER/USBANLZ",17);
++   if(access(probe,F_OK)==0){rel=p;break;}
++  }
++ }
+  if(!rel||(size_t)(rel-source)>=cap)return -1;
+  memcpy(root,source,(size_t)(rel-source));root[rel-source]=0;*track=rel;return 0;
+ }

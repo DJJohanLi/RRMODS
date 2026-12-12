@@ -1,0 +1,52 @@
+From: Johan Li <350298747+DJJohanLi@users.noreply.github.com>
+Subject: [PATCH] layered_wave_source: leave the OverCue stems loader out (RR only)
+
+xz_wave_load_stems() needs audio/overcue_file.c and its libraries (jsmn,
+miniz, sha256, dr_flac). XDJ-RR Mods has no stems yet, so the loader and its
+include are left out. Not for upstream; drop this patch when stems arrive.
+
+--- a/ui/layered_wave_source.c
++++ b/ui/layered_wave_source.c
+@@ -2,7 +2,6 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "layered_wave_source.h"
+ #include "layered_wave.h"
+-#include "../audio/overcue.h"
+ #include <dirent.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -179,32 +178,5 @@
+  return 0;
+ }
+ 
+-int xz_wave_load_stems(const char *source,struct xz_wave_load *out){
+- memset(out,0,sizeof(*out));
+- char folder[PATH_CAP],path[PATH_CAP];
+- if(!source||xz_oc_bundle(source,folder,sizeof(folder)))return -1;
+- /* Same order as the stem runtime and pad colours: drums, harmonics, vocals. */
+- static const char *names[3]={"drums","harmonics","vocal"};
+- uint8_t *parts[3]={0};uint32_t counts[3]={0};int rc=-1;
+- for(unsigned s=0;s<3;s++){
+-  size_t n=0,at;uint32_t count;
+-  if(snprintf(path,sizeof(path),"%s/stems-%s-waveform.2EX",folder,names[s])>=(int)sizeof(path))goto done;
+-  uint8_t *file=read_file(path,MAX_ANALYSIS,&n);if(!file)goto done;
+-  if(xz_anlz_section(file,n,"PWV7",3,&at,&count)||!(parts[s]=malloc(count))){free(file);goto done;}
+-  /* One amplitude per stem: its three bands at equal weight, as rekordbox sums them. */
+-  for(uint32_t i=0;i<count;i++){
+-   const uint8_t *b=file+at+(size_t)i*3;unsigned e=b[0]+b[1]+b[2];
+-   parts[s][i]=(uint8_t)(e>255?255:e);
+-  }
+-  counts[s]=count;free(file);
+- }
+- uint32_t count=counts[0];if(counts[1]>count)count=counts[1];if(counts[2]>count)count=counts[2];
+- if(!(out->bands=calloc(count,3)))goto done;
+- for(unsigned s=0;s<3;s++)for(uint32_t i=0;i<counts[s];i++)out->bands[i*3+s]=parts[s][i];
+- out->count=count;out->kind=XZ_LAYERED_STEMS;
+- out->normalization=xz_wave_normalization(out->bands,count,out->kind);rc=0;
+-done:
+- for(unsigned s=0;s<3;s++)free(parts[s]);
+- if(rc)xz_wave_load_free(out);
+- return rc;
+-}
++/* XDJ-RR Mods: xz_wave_load_stems() (OverCue bundles) is left out until the stems work;
++   it needs audio/overcue_file.c and its libraries. */

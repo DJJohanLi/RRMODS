@@ -428,6 +428,6 @@ by David Reid (public domain / MIT-0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_
 ## License and source
 
 RRMODS is free software under the **GNU GPL v3.0 or later** ([LICENSE](LICENSE)). This repository
-holds the release and its documentation. The full source code will be published here later, and
-until then anyone who has the release can ask for it by opening an issue. It contains no
+holds the release, its documentation and the full source code of v1.1.0 in
+[`source/`](source/) (see [source/README.md](source/README.md) for building). It contains no
 Pioneer / AlphaTheta firmware, code, keys or graphics.

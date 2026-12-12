@@ -1,0 +1,42 @@
+From: Johan Li <350298747+DJJohanLi@users.noreply.github.com>
+Subject: [PATCH 1/2] pdb: size of the last, partial row-index group
+
+rekordbox writes the last, partial row-index group of a page only as large
+as it needs (4 bytes + 2 per row), not 36 bytes. Assuming 36 made the last
+row of a full page overlap the index, and the whole page was rejected as
+corrupt. On a real 752-track export this dropped 6 artwork pages and
+1 album page (636 artwork paths, 88 album names). XDJ-RR Mods d17;
+confirmed on hardware.
+
+--- a/pdb/pdb.c
++++ b/pdb/pdb.c
+@@ -164,8 +164,15 @@
+     size_t end = d->page_size - slot / 16 * 36;
+     return HEAP + u16(p + end - 6 - slot % 16 * 2);
+ }
++/* XDJ-RR Mods change: bytes the row index takes at the end of a page. Full
++ * groups take 36 bytes (flags, 2 unknown, 16 offsets); rekordbox writes the
++ * last, partial group only as large as it needs (4 + 2 per row). Assuming 36
++ * for it made the last row of every full page overlap the index, and the
++ * whole page was rejected as corrupt (seen on real exports: artwork and
++ * album pages). */
++static size_t index_bytes(size_t count) { return count / 16 * 36 + (count % 16 ? 4 + count % 16 * 2 : 0); }
+ static size_t row_end(const pdb *d, const unsigned char *p, size_t at) {
+-    size_t count = slots(p), end = d->page_size - (count + 15) / 16 * 36;
++    size_t count = slots(p), end = d->page_size - index_bytes(count);
+     for (size_t i = 0; i < count; ++i) if (present(d, p, i)) {
+         size_t next = start(d, p, i);
+         if (next > at && next < end) end = next;
+@@ -215,9 +222,9 @@
+ static int page_valid(pdb *d, const unsigned char *p, uint32_t number, uint32_t type) {
+     if (u32(p + 4) != number || u32(p + 8) != type) return 0;
+     if (p[27] & 0x40) return 1;
+-    size_t count = slots(p), groups = (count + 15) / 16;
+-    if (groups * 36 > d->page_size - HEAP) return 0;
+-    size_t end = d->page_size - groups * 36;
++    size_t count = slots(p);
++    if (index_bytes(count) > d->page_size - HEAP) return 0;
++    size_t end = d->page_size - index_bytes(count);
+     for (size_t i = 0; i < count; ++i) if (present(d, p, i)) {
+         size_t at = start(d, p, i);
+         if (at >= end) return 0;
