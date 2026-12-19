@@ -233,6 +233,18 @@ $("#show-notices").addEventListener("click", async (event) => {
   const content = $("#notices-content");
   try { content.textContent = await fetchText(new URL("../NOTICES.txt", import.meta.url), { name: "licence notices" }); }
   catch (error) { content.textContent = error.message; }
+  try {
+    const { current } = JSON.parse(await fetchText(new URL("../builds.json", import.meta.url)));
+    if (current?.sourceArchive === "source.tar.gz") {
+      $("#source-archive").href = "./source.tar.gz";
+      $("#build-source").hidden = false;
+      if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/tree\/[a-f0-9]{40}$/i.test(current.sourceUrl)) {
+        $("#source-revision").href = current.sourceUrl;
+        $("#source-revision").textContent = current.dirty ? "Base source revision" : "Source revision";
+        $("#source-revision").hidden = false;
+      }
+    }
+  } catch { /* An unpackaged local checkout has no generated source archive. */ }
 });
 $("#close-notices").addEventListener("click", () => noticesDialog.close());
 releaseConfigText().then((text) => {

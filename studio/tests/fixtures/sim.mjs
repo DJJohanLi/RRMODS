@@ -12,11 +12,6 @@ export const RELEASE = fs.readFileSync(new URL("../../../source/config/RRMODS.tx
 export const bundled = await compileMenu(fs.readFileSync(new URL("../../wasm/menu.wasm", import.meta.url)));
 /** The C source, by path under source/src. */
 export const source = (path) => fs.readFileSync(new URL(`../../../source/src/${path}`, import.meta.url), "utf8");
-/** Is this module in the source? From modules.c, never from menu.wasm: a build that lost it must fail its tests, not skip them. */
-export const hasModule = (name) => new RegExp(`&rrm_mod_${name}\\b`).test(source("core/modules.c"));
-/** Does the source's MODS menu have the Settings page (look.h PG_SET)? */
-export const hasSettingsPage = () => fs.readdirSync(new URL("../../../source/src/mods/menu/", import.meta.url)).some((name) => /\bPG_SET\b/.test(source(`mods/menu/${name}`)));
-
 /** A booted engine. config: extra lines after "splash = off"; or { config } for the whole file. engine.seen: every event. */
 export async function boot(lines = "", { config = `splash = off\n${lines}`, module = bundled, ...reset } = {}) {
   const engine = new StudioEngine(await createMenu(module));

@@ -9,6 +9,16 @@ Source code and the full licence text: https://github.com/DJJohanLi/RRMODS
 RRMODS Studio is not affiliated with or endorsed by Pioneer DJ or AlphaTheta.
 Product names belong to their owners.
 
+Graphics and fonts
+------------------
+Studio's controller, playback display and favicon are drawn in its own
+HTML, CSS, SVG and Canvas code. Track and waveform inputs are synthetic.
+The browser uses its installed fonts; Studio does not bundle webfonts.
+The three promotional images in images/ are artwork from Johan Li's
+upstream RRMODS repository, used unchanged and attributed to him.
+The 5x7 font drawn by the native MODS menu is from XZ Mods (see below).
+Packaged builds link to their matching source archive in this dialog.
+
 
 Third-party code in the simulator
 ---------------------------------

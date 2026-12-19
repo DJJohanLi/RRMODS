@@ -41,8 +41,8 @@ errors. Keep the two in step: change one, change the other.
 
 ### PR previews and GitHub Pages
 
-The `Studio` workflow compiles from the PR checkout, runs `npm run verify`, and produces a downloadable
-`rrmods-studio` artifact. Extract it and serve its root over HTTP. The shared RRMODS version selector switches complete
+The `Studio` workflow compiles each pushed branch or PR checkout, runs `npm run verify`, and produces a downloadable
+`rrmods-studio` artifact. Extract it and serve its root over HTTP. The package includes the corresponding source archive for its WASM. The shared RRMODS version selector switches complete
 snapshots so a preview's README and configuration travel with its WASM. Releases without source
 remain available for installation. A PR introducing a new source
 module follows this workflow automatically when its branch includes Studio.

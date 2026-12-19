@@ -76,7 +76,7 @@ Faders and EQ knobs are drawn but not simulated.
   `STUDIO_STATIC=1` to serve only the bundled file.
 - The Studio GitHub Actions workflow builds the checkout and runs the browser and Node tests for each PR.
   Download its `rrmods-studio` artifact, unzip it and serve that directory locally for a preview. A reviewed
-  Pages publication can also include one additional preview ref in the shared RRMODS version selector. See the contributor guide.
+  Pages publication can also include one additional preview ref in the shared RRMODS version selector. Each packaged build offers its corresponding source archive and GitHub revision in Licences and notices. See the contributor guide.
 - **Developer** shows the event log, with every key event and the C code's own log lines;
   outlines each control with its firmware key ID; boots any `RRMODS.txt` with module
   overrides; and records and replays input. A recording is the input stream on the virtual

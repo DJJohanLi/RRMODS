@@ -21,6 +21,13 @@ export default async function deploy({ browser }) {
     const packageSite = (...args) => execFileSync(process.execPath, [path.join(REPO_ROOT, "studio/tools/pack-site.mjs"), "--source", REPO_ROOT, "--out", root, ...args]);
     packageSite("--label", "Release test");
     packageSite("--preview", "test", "--label", "Preview test");
+    for (const base of [root, path.join(root, "previews/test")]) {
+      const archive = path.join(base, "studio/source.tar.gz");
+      const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split("\n");
+      for (const name of ["studio/wasm/build-menu.sh", "studio/wasm/player.c", "studio/wasm/include/pthread.h", "source/third_party/xz/upstream/ui/pixel_font.h", "source/config/RRMODS.txt", "LICENSE"]) assert.ok(entries.includes(name), `source archive contains ${name}`);
+      assert.ok(!entries.some((entry) => /(?:^|\/)\.build\/|\.key$|\.UPD$|\.wasm$|source\/work\//.test(entry)), "source archive excludes private and generated material");
+      assert.deepEqual(execFileSync("tar", ["-xOf", archive, "studio/wasm/player.c"]), fs.readFileSync(path.join(REPO_ROOT, "studio/wasm/player.c")));
+    }
     server = await startStaticServer({ root, base: "/RRMODS/" });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(20000);
@@ -56,6 +63,11 @@ export default async function deploy({ browser }) {
     await picker.selectOption(release);
     await page.waitForURL(`${server.url}#emulate`);
     await ready.simulate();
+    await page.getByRole("link", { name: "Licences and notices" }).click();
+    const source = page.getByRole("link", { name: "Download matching source" });
+    await source.waitFor();
+    assert.equal((await page.request.get(new URL(await source.getAttribute("href"), page.url()).href)).ok(), true);
+    await page.keyboard.press("Escape");
     await page.waitForLoadState("networkidle");
     assert.deepEqual(missing, [], "every file the site asks for is in the checkout");
     await page.close();

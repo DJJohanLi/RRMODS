@@ -70,7 +70,7 @@ links to other approved snapshots if present. `js/release-picker.js` is shared b
 and Install, and navigates between complete snapshots. Releases without
 a source build are available in Install and disabled in the other two views, with source availability
 help. In local development the picker switches between live source and the saved WASM.
-The `Studio` Actions workflow rebuilds and checks the WASM before it packages a site.
+The `Studio` Actions workflow rebuilds and checks the WASM before it packages a site. Each snapshot contains a corresponding source archive from the same build inputs and links to it and its Git revision in Licences and notices.
 
 ## Emulator
 

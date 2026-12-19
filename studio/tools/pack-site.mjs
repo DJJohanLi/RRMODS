@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { resolvePublicFile } from "./site-files.mjs";
+import { resolvePublicFile, resolveBuildSourceFile } from "./site-files.mjs";
 import { settingsVersion } from "../js/releases.js";
 
 const here = fileURLToPath(new URL("../../", import.meta.url));
@@ -19,8 +19,13 @@ if (!values.out) throw new Error("Usage: node studio/tools/pack-site.mjs --out <
 const output = path.resolve(values.out);
 const source = path.resolve(values.source || here);
 const git = (...args) => execFileSync("git", ["-C", source, ...args], { encoding: "utf8" }).trim();
-let commit = "uncommitted";
-try { commit = git("rev-parse", "--short", "HEAD"); } catch { /* a local integrated preview may have no commit yet */ }
+let revision = null, sourceUrl = null;
+try {
+  revision = git("rev-parse", "HEAD");
+  const remote = /^(?:https:\/\/github\.com\/|git@github\.com:)([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(git("remote", "get-url", "origin"));
+  if (remote) sourceUrl = `https://github.com/${remote[1]}/${remote[2]}/tree/${revision}`;
+} catch { /* A local checkout may have no committed source or GitHub remote. */ }
+const commit = revision?.slice(0, 7) || "uncommitted";
 const dirty = Boolean(git("status", "--porcelain", "--", ".", ":(exclude)studio/wasm/menu.wasm"));
 const preview = values.preview;
 if (preview && !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(preview)) throw new Error("The preview ID must be a simple directory name");
@@ -40,9 +45,16 @@ for (const name of files) {
 for (const file of ["README.md", "source/config/RRMODS.txt", "studio/index.html", "studio/wasm/menu.wasm"]) {
   if (!fs.existsSync(path.join(target, file))) throw new Error(`Missing required site file ${file}`);
 }
+// Archive the actual public build inputs, including a copied Studio preview,
+// so the corresponding source remains available even for an uncommitted snapshot.
+const sourceArchive = "source.tar.gz";
+const sourceFiles = [...files].filter((name) => resolveBuildSourceFile(source, name));
+execFileSync("tar", ["-czf", path.join(target, "studio", sourceArchive), "-C", source, "-T", "-"], {
+  input: sourceFiles.join("\n") + "\n", env: { ...process.env, COPYFILE_DISABLE: "1" },
+});
 const version = settingsVersion(fs.readFileSync(path.join(target, "source/config/RRMODS.txt"), "utf8")) || "current";
 const label = `${values.label || (preview ? `Preview ${preview}` : `RRMODS ${version}`)} · ${commit}${dirty ? " (working tree)" : ""}`;
-const record = { label, commit, version, preview: Boolean(preview) };
+const record = { label, commit, version, preview: Boolean(preview), sourceArchive, sourceUrl, dirty };
 const write = (relative, object) => fs.writeFileSync(path.join(output, relative, "studio/builds.json"), `${JSON.stringify(object, null, 2)}\n`);
 write(relativeRoot, { current: record, builds: [] });
 fs.writeFileSync(path.join(output, ".nojekyll"), "");

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { isPublicSiteFile, resolvePublicFile } from "../tools/site-files.mjs";
+import { isPublicSiteFile, resolvePublicFile, resolveBuildSourceFile } from "../tools/site-files.mjs";
 import { clearPreferences } from "../js/preferences.js";
 import { checkoutFiles } from "./fixtures/site-copy.mjs";
 import { REPO_ROOT } from "./static-server.mjs";
@@ -83,8 +83,13 @@ test("public server and package allowlist exclude keys, local builds, private do
     assert.ok(resolvePublicFile(root, "studio/js/app.js"));
     for (const name of ["secret.txt", "studio/js/link.js", "studio/sim/app.js", "studio/js/../js/app.js", "source/work/aes256.key", "studio/wasm/.build/menu.wasm", "studio/docs/AUDIT-2026-12-15.md", ".git/config"]) {
       assert.equal(resolvePublicFile(root, name), null, name);
+      assert.equal(resolveBuildSourceFile(root, name), null, name);
     }
     assert.ok(isPublicSiteFile("RRMODS-v1.2.0-beta.1.zip"));
+    fs.mkdirSync(path.join(root, "studio/wasm"));
+    fs.writeFileSync(path.join(root, "studio/wasm/host.c"), "// public source");
+    assert.ok(resolveBuildSourceFile(root, "studio/wasm/host.c"));
+    assert.equal(resolvePublicFile(root, "studio/wasm/host.c"), null);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
