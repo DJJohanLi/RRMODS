@@ -1,0 +1,254 @@
+/* RRMODS Studio: Configure (js/config-panel.js and its row, bank and review
+ * modules). Every class here starts with rrm-cp- or sits under .rrm-config-panel. */
+
+.rrm-config-panel { display: grid; gap: 14px; max-width: 1180px; }
+.rrm-config-panel p { margin: 0; }
+.rrm-cp-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rrm-cp-summary { color: var(--muted); font-size: .85rem; margin-left: 6px !important; }
+.rrm-cp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: .85rem;
+  font-weight: 650;
+  text-decoration: underline;
+}
+.rrm-cp-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.rrm-cp-note { color: var(--muted); font-size: .8rem; }
+.rrm-cp-status { color: var(--accent); font-size: .85rem; }
+.rrm-cp-status:empty { display: none; }
+.rrm-cp-messages { display: grid; gap: 8px; }
+.rrm-cp-messages:empty { display: none; }
+.rrm-cp-messages .notice { padding: 9px 12px; font-size: .85rem; }
+.rrm-cp-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 10px 16px;
+}
+.rrm-cp-panel > summary { cursor: pointer; font-weight: 650; }
+.rrm-cp-panel > * + * { margin-top: 10px; }
+.rrm-cp-panel h3 { font-size: 1rem; margin: 14px 0 0; }
+.rrm-cp-changes { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: .85rem; }
+.rrm-cp-check { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
+.rrm-config-panel textarea {
+  width: 100%;
+  color: var(--text);
+  background: var(--bg);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.5 var(--mono);
+}
+
+/* Find a setting */
+.rrm-cp-find { display: grid; grid-template-columns: auto minmax(0, 420px) auto; justify-content: start; gap: 6px 12px; align-items: center; }
+.rrm-cp-find label { font-weight: 650; font-size: .9rem; }
+.rrm-cp-find input { width: 100%; }
+.rrm-cp-find-status { color: var(--muted); font-size: .8rem; }
+
+/* Groups: short cards, two columns when there is room. */
+.rrm-cp-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.rrm-cp-group {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 14px 16px 6px;
+}
+.rrm-cp-group.is-advanced, .rrm-cp-group.is-other { grid-column: 1 / -1; padding-bottom: 10px; }
+.rrm-cp-group.is-filtered-out { display: none; }
+.rrm-cp-group h2 { font-size: 1.05rem; letter-spacing: 0; margin: 0 0 4px; }
+.rrm-cp-group.is-advanced > summary { cursor: pointer; }
+.rrm-cp-group.is-advanced > summary h2 { display: inline; color: var(--muted); }
+.rrm-cp-group.is-advanced[open] > summary h2 { color: var(--text); }
+.rrm-cp-group-note { color: var(--amber); font-size: .82rem; margin-top: 8px !important; }
+.rrm-cp-rows:empty { display: none; }
+.rrm-cp-more { border-top: 1px solid var(--line); padding: 8px 0; }
+.rrm-cp-more > summary { cursor: pointer; color: var(--accent); font-size: .85rem; font-weight: 650; }
+
+/* One row: name and sentence on the left, the control on the right. */
+.rrm-cp-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.rrm-cp-group h2 + .rrm-cp-rows > .rrm-cp-field:first-child { border-top: 0; }
+.rrm-cp-field.is-changed { box-shadow: inset 3px 0 var(--amber); padding-left: 10px; }
+.rrm-cp-field-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.rrm-cp-field-head label { font-weight: 650; font-size: .95rem; }
+.rrm-cp-help { color: var(--muted); font-size: .8rem; line-height: 1.45; }
+.rrm-cp-timing { color: var(--amber); font-size: .78rem; line-height: 1.45; margin-top: 2px !important; }
+.rrm-cp-changed {
+  color: var(--amber);
+  font-size: .68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.rrm-cp-key { display: none; font-size: .75rem; }
+.rrm-config-panel.show-config-keys .rrm-cp-key { display: inline; }
+.rrm-cp-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 9px; }
+
+.rrm-config-panel select, .rrm-config-panel input[type="text"], .rrm-config-panel input[type="number"],
+.rrm-config-panel input[type="search"] {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 7px 10px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.rrm-config-panel [aria-invalid="true"] { border-color: var(--danger); }
+.rrm-cp-number { width: 96px; }
+.rrm-cp-range { width: min(180px, 100%); accent-color: var(--accent); }
+.rrm-cp-text { width: 100%; font: 12px/1.5 var(--mono); }
+.has-wide-control .rrm-cp-control .rrm-cp-text { width: 220px; }
+
+/* Details: a quiet inline toggle, and a panel across the row when open. */
+.rrm-cp-details-toggle {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: .74rem;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.rrm-cp-details-toggle::after { content: " ▸"; font-size: .65rem; }
+.rrm-cp-details-toggle[aria-expanded="true"] { color: var(--accent); }
+.rrm-cp-details-toggle[aria-expanded="true"]::after { content: " ▾"; }
+.rrm-cp-details-toggle:hover { color: var(--accent); }
+.rrm-cp-details {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+.rrm-cp-details dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 6px 14px; margin: 0; }
+.rrm-cp-details dt { color: var(--muted); font-weight: 650; }
+.rrm-cp-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rrm-cp-details dd p + p { margin-top: 6px; }
+.rrm-cp-details code { font-size: .78rem; }
+
+/* On/off switch: a track with a knob, and the word On or Off. */
+.rrm-cp-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 66px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 700;
+}
+.rrm-cp-knob {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-50%);
+  transition: left .15s ease;
+}
+.rrm-cp-switch[aria-checked="true"] {
+  justify-content: flex-start;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #06221b;
+}
+.rrm-cp-switch[aria-checked="true"] .rrm-cp-knob { left: calc(100% - 26px); background: #06221b; }
+.rrm-cp-switch[aria-invalid="true"] { border-color: var(--danger); color: var(--danger); }
+
+/* Color FX banks: one line each, editor behind Edit. */
+.rrm-cp-banks { display: grid; gap: 2px; margin: -4px 0 8px; padding-left: 12px; border-left: 2px solid var(--line); }
+.rrm-cp-bank-edit > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+  font-size: .85rem;
+}
+.rrm-cp-bank-edit > summary::-webkit-details-marker { display: none; }
+.rrm-cp-bank-edit > summary:hover { background: var(--panel-raised); }
+.rrm-cp-bank-name { font-weight: 650; min-width: 4.2em; }
+.rrm-cp-bank-summary { flex: 1 1 12em; min-width: 0; color: var(--muted); }
+.rrm-cp-bank-summary.is-invalid { color: var(--danger); }
+.rrm-cp-edit { color: var(--accent); font-size: .78rem; font-weight: 650; margin-left: auto; }
+.rrm-cp-bank-edit[open] .rrm-cp-edit::after { content: " ▲"; font-size: .6rem; }
+.rrm-cp-bank-line.is-changed .rrm-cp-bank-edit > summary { box-shadow: inset 3px 0 var(--amber); }
+.rrm-cp-bank { display: grid; gap: 7px; padding: 6px 6px 12px; }
+.rrm-cp-bank-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 90px) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: .82rem;
+}
+.rrm-cp-bank-row select { width: 100%; }
+.rrm-cp-raw-label { font-size: .78rem; color: var(--muted); }
+.rrm-cp-bank .button { justify-self: start; }
+
+.rrm-cp-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #000b;
+}
+.rrm-cp-dialog-box {
+  display: grid;
+  gap: 14px;
+  max-width: 440px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+.rrm-cp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+
+@media (max-width: 700px) {
+  .rrm-cp-find { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 560px) {
+  .rrm-cp-toolbar .button { width: auto; flex: 1 1 auto; }
+  .rrm-cp-summary { flex-basis: 100%; margin-left: 0 !important; }
+  .rrm-cp-field.has-wide-control { grid-template-columns: minmax(0, 1fr); }
+  .rrm-cp-field.has-wide-control .rrm-cp-control { justify-content: flex-start; }
+  .has-wide-control .rrm-cp-control .rrm-cp-text { width: 100%; }
+  .rrm-cp-group { padding: 12px 12px 4px; }
+  .rrm-cp-details dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rrm-cp-details dd + dt { margin-top: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rrm-cp-knob { transition: none; }
+}

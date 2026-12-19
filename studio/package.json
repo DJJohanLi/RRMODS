@@ -1,0 +1,15 @@
+{
+  "name": "rrmods-studio",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first companion for RRMODS on the XDJ-RR",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node tools/check-syntax.mjs && node --test tests/*.test.js",
+    "check:browser": "node tests/browser-check.mjs",
+    "verify": "npm run check && npm run check:browser",
+    "start": "node dev-server.mjs",
+    "releases": "node tools/update-releases.mjs"
+  }
+}

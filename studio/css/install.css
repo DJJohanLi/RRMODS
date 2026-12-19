@@ -1,0 +1,76 @@
+/* RRMODS Studio: Install's version picker and release summary (js/release-picker.js).
+ * The steps themselves use the shared .panel, .form-stack and .notice styles. */
+
+.release-picker { margin-bottom: 0; border-left: 4px solid var(--accent); }
+.release-picker > * + * { margin-top: 8px; }
+.release-picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.release-picker-title { font-size: 1rem; margin: 0; }
+.release-picker select {
+  min-height: 40px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 10px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.release-picker .release-source { font-size: .8rem; }
+.release-source[data-source="manifest"], .release-source[data-source="none"] { color: var(--amber); }
+.release-summary { display: grid; gap: 8px; }
+.release-summary > p { margin: 0; }
+.release-summary .release-headline { color: var(--text); font-size: .95rem; }
+.release-headline strong { font-weight: 650; }
+.release-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: .7rem;
+  font-weight: 650;
+  vertical-align: 1px;
+}
+.release-badge.is-pre { border-color: var(--amber); color: var(--amber); }
+.release-summary .release-firmware.is-warn { color: var(--amber); }
+.release-sha code { font: 12px var(--mono); overflow-wrap: anywhere; }
+.release-summary .notice { padding: 9px 12px; font-size: .85rem; color: var(--text); }
+.release-notes > summary { cursor: pointer; font-size: .88rem; font-weight: 650; }
+.release-notes[open] > summary { margin-bottom: 8px; }
+.release-notes-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: .85rem;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* Which RRMODS.txt step 2 will use, when it is Configure's. */
+.config-source { display: grid; gap: 8px; font-size: .85rem; }
+.config-source p { margin: 0; color: var(--text); }
+.config-source strong { font-weight: 650; }
+
+/* The same version control follows the three tools as the user navigates. */
+.release-picker.is-compact { padding: 5px 0 8px; border: 0; background: transparent; margin: 0 0 6px; }
+.release-picker.is-compact .release-picker-title { font-size: .8rem; color: var(--muted); font-weight: 550; }
+.release-picker.is-compact select { min-height: 32px; font-size: .82rem; padding: 4px 8px; }
+.release-picker [hidden] { display: none; }
+.install-file-options { padding: 8px 0; }
+.install-file-options > summary { color: var(--muted); cursor: pointer; font-size: .88rem; }
+.install-file-options[open] > summary { margin-bottom: 10px; }
+.install-file-options > label + label { margin-top: 10px; }
+
+.sim-toolbar .release-picker.is-compact { margin: 0; padding: 0; min-width: 0; max-width: 100%; }
+.sim-toolbar .release-picker-title { display: none; }
+.sim-toolbar .release-picker select { max-width: min(230px, 100%); }
+
+.version-availability { position: relative; color: var(--muted); font-size: .95rem; cursor: help; line-height: 1; }
+.version-tooltip { display: none; position: absolute; z-index: 30; top: calc(100% + 9px); right: -12px; width: min(260px, 75vw); padding: 9px 12px; background: #212831; border: 1px solid #485765; border-radius: 6px; box-shadow: 0 5px 16px #0007; color: #e6edf5; font-size: .8rem; line-height: 1.4; }
+.version-availability:hover .version-tooltip, .version-availability:focus .version-tooltip { display: block; }
+
+@media (min-width: 760px) { .sim-toolbar .version-tooltip { left: 0; right: auto; } }

@@ -12,6 +12,8 @@ along with a lot more.
 > Not affiliated with or endorsed by Pioneer DJ or AlphaTheta. For the **XDJ-RR on firmware 1.08**
 > only. On anything else it refuses and changes nothing.
 
+**RRMODS Studio (development):** run `cd studio && npm start` and open [localhost:8080/studio/](http://localhost:8080/studio/) to preview your changes. See the [Studio guide](studio/README.md).
+
 ![What's inside](images/rrmods-features.png)
 
 ## What's inside

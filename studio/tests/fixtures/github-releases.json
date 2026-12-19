@@ -1,0 +1,91 @@
+[
+  {
+    "tag_name": "v9.9.9",
+    "name": "Draft",
+    "draft": true,
+    "prerelease": false,
+    "created_at": "2026-12-11T00:00:00Z",
+    "published_at": null,
+    "html_url": "https://github.com/DJJohanLi/RRMODS/releases/tag/v9.9.9",
+    "body": "",
+    "assets": []
+  },
+  {
+    "tag_name": "v1.2.0-beta.1",
+    "name": "RRMODS v1.2.0 beta 1",
+    "draft": false,
+    "prerelease": true,
+    "created_at": "2026-12-10T09:00:00Z",
+    "published_at": "2026-12-10T09:30:00Z",
+    "html_url": "https://github.com/DJJohanLi/RRMODS/releases/tag/v1.2.0-beta.1",
+    "body": "Test build for XDJ-RR firmware 1.08 and firmware 1.10.\r\n\r\n![shot](images/x.png)\r\nSee [the README](https://example.invalid/readme).",
+    "assets": [
+      {
+        "name": "RRMODS-v1.2.0-beta.1.zip",
+        "content_type": "application/zip",
+        "size": 1000,
+        "digest": "sha256:abababababababababababababababababababababababababababababababab",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.2.0-beta.1/RRMODS-v1.2.0-beta.1.zip"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.1.0",
+    "name": "RRMODS v1.1.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-12-02T15:57:08Z",
+    "published_at": "2026-12-02T16:05:36Z",
+    "html_url": "https://github.com/DJJohanLi/RRMODS/releases/tag/v1.1.0",
+    "body": "![RRMODS](images/rrmods-social-preview.png)\r\nStems (OverCue banks), beat jump pages 3 and 4, playhead to the left, DJM-600 channel EQ (+12 dB), Beat FX on MIC / AUX, live key notation, brake time on screen. See the README for known issues.\r\n\r\nSHA-256 : 570f0dab70fe4360a7a86ab67afd86a2e42238603ec79f54a92e57e3c09b5b70",
+    "assets": [
+      {
+        "name": "RRMODS-v1.1.0.zip",
+        "content_type": "application/zip",
+        "size": 1277308,
+        "digest": "sha256:570f0dab70fe4360a7a86ab67afd86a2e42238603ec79f54a92e57e3c09b5b70",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.1.0/RRMODS-v1.1.0.zip"
+      }
+    ]
+  },
+  {
+    "tag_name": "v1.0.0",
+    "name": "RRMODS v1.0.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-17T09:42:15Z",
+    "published_at": "2026-11-17T16:48:56Z",
+    "html_url": "https://github.com/DJJohanLi/RRMODS/releases/tag/v1.0.0",
+    "body": "<img width=\"1280\" height=\"640\" alt=\"rrmods-social-preview\" src=\"https://github.com/user-attachments/assets/f896cd6f-3e72-4b04-a5bb-1a7fa8f2b660\" />\r\n\r\nFirst public release of RRMODS for the Pioneer XDJ-RR (firmware 1.08).\r\n\r\nAll 8 Beat FX, free Beat FX time, Backspin and Rev Roll, 12 new Color FX in 4 banks, a PARAMETER knob, FX EQ, slip mode, slip reverse, vinyl brake, 3-band waveforms, FLAC, key notation, MODS menu, screenshots and a load splash.\r\n\r\nCopy `autoexec.bin` and `RRMODS.txt` from the zip to the root of a FAT32 stick, then insert it after the unit has booted. RAM only: power off = stock. Full manual in the README.\r\n\r\nReadme [https://github.com/DJJohanLi/RRMODS](url)\r\n\r\nNot affiliated with Pioneer DJ / AlphaTheta. Made by Johan Li, co-authored by Claude.\r\n",
+    "assets": [
+      {
+        "name": "LICENSE.txt",
+        "content_type": "text/plain",
+        "size": 35149,
+        "digest": "sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.0.0/LICENSE.txt"
+      },
+      {
+        "name": "README.md",
+        "content_type": "text/markdown",
+        "size": 17641,
+        "digest": "sha256:2184b5e8a1400cefac047cfb4f870b467d9c464b71c9c6d10d00dafe0498a0c9",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.0.0/README.md"
+      },
+      {
+        "name": "RRMODS-v1.0.0.zip",
+        "content_type": "application/zip",
+        "size": 1094474,
+        "digest": "sha256:aebd490d1d7de5d171edca46481ccf1b9087e89717cbcf053ffaf39fb9cacd1a",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.0.0/RRMODS-v1.0.0.zip"
+      },
+      {
+        "name": "THIRD_PARTY_NOTICES.md",
+        "content_type": "text/markdown",
+        "size": 4170,
+        "digest": "sha256:2c09ebfb7b4ad62bf9c9547a1739466e01d035f17b69b8f5168b6a74c923c5ab",
+        "browser_download_url": "https://github.com/DJJohanLi/RRMODS/releases/download/v1.0.0/THIRD_PARTY_NOTICES.md"
+      }
+    ]
+  }
+]
