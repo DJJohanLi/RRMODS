@@ -16,7 +16,7 @@
  * GPL-3.0-or-later.
  */
 import { OP, hexId } from "./input.js";
-import { h } from "./dom.js";
+import { h } from "../js/dom.js";
 
 /* Knob travel: 0..1023 like the firmware's absolute controls, over 270 degrees. */
 const KNOB_MAX = 1023;

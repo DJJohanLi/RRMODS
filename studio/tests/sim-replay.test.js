@@ -129,18 +129,18 @@ test("Diagnose reads the omitted line of a cut simulator log", async () => {
 });
 
 test("blocked storage: preferences are not kept, and nothing throws", async () => {
-  const { recall, remember, forget } = await import("../sim/storage.js");
+  const { recall, remember, clearPreferences } = await import("../js/preferences.js");
   const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new DOMException("blocked", "SecurityError"); } });
   try {
     assert.equal(recall("rrmods-studio-log"), null);
     remember("rrmods-studio-log", "open");
-    forget("rrmods-studio-log");
+    assert.equal(clearPreferences(), false);
   } finally {
     if (before) Object.defineProperty(globalThis, "localStorage", before); else delete globalThis.localStorage;
   }
   const fs = await import("node:fs");
-  for (const file of fs.readdirSync(new URL("../sim/", import.meta.url)).filter((name) => name.endsWith(".js") && name !== "storage.js")) {
-    assert.ok(!/localStorage/.test(fs.readFileSync(new URL(`../sim/${file}`, import.meta.url), "utf8")), `sim/${file}: use sim/storage.js, which works where storage is blocked`);
+  for (const file of fs.readdirSync(new URL("../sim/", import.meta.url)).filter((name) => name.endsWith(".js"))) {
+    assert.ok(!/localStorage/.test(fs.readFileSync(new URL(`../sim/${file}`, import.meta.url), "utf8")), `sim/${file}: use js/preferences.js, which works where storage is blocked`);
   }
 });

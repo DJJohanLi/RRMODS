@@ -27,6 +27,20 @@ export function el(tag, props = {}, children = []) {
   return element;
 }
 
+/** Build an element: attributes (class, text, on<event>, or plain) and children. */
+export function h(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value == null || value === false) continue;
+    if (name === "class") node.className = value;
+    else if (name === "text") node.textContent = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value === true ? "" : value);
+  }
+  node.append(...children.flat().filter((child) => child != null));
+  return node;
+}
+
 /** An in-app link: app.js turns a click on [data-route] into navigation without a reload. */
 export function routeLink(text, route, className = "text-link") {
   return el("a", { class: className, href: `#${route}`, dataset: { route }, text });
@@ -39,10 +53,10 @@ export function escapeHtml(value) {
 
 /** Save data as a local file. Nothing leaves the browser. */
 export function download(name, data, type = "text/plain;charset=utf-8") {
-  const url = URL.createObjectURL(new Blob([data], { type }));
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
   const anchor = el("a", { href: url, download: name, rel: "noopener", hidden: true });
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

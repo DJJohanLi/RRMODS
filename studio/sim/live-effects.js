@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Johan Li and contributors. GPL-3.0-or-later.
  */
 import { effectName, buttonName } from "../js/config-groups.js";
-import { h } from "./dom.js";
+import { h } from "../js/dom.js";
 
 const STOCK_COLOR = ["Off", "Filter", "Noise", "Dub echo", "Pitch"];
 const pct = (value) => Math.max(0, Math.min(100, Math.round((value || 0) * 100 / 1023)));

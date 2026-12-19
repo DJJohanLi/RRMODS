@@ -7,7 +7,7 @@
  * GPL-3.0-or-later.
  */
 import { featureById } from "./features.js";
-import { h } from "../sim/dom.js";
+import { h } from "./dom.js";
 
 const step = (text, controls, done, hint = "") => ({ text, controls, done, hint });
 /* Steps read the simulator snapshot: menu state comes from the production

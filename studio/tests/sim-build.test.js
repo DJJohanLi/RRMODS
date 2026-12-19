@@ -8,7 +8,7 @@ import path from "node:path";
 import { copySite } from "./fixtures/site-copy.mjs";
 import { boot, press, openMenu, menuRow, turn, logged, explained, buildMenu, KEY } from "./fixtures/sim.mjs";
 import { otherModules, unknownRowHelp } from "../sim/module-notes.js";
-import { loaderSettings } from "../sim/loader.js";
+import { loaderSettings } from "../js/config-io.js";
 
 /* glow: an ordinary module with a setting, a thread, a key hook and a MODS menu row. */
 const GLOW = `#include "../../core/rrm.h"

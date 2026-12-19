@@ -3,6 +3,7 @@
  * Also the licence notices and the stored preferences. tests/browser/deploy.mjs opens
  * the same checkout under a subpath. */
 import test from "node:test";
+import { buildChoices } from "../js/release-picker.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -64,15 +65,10 @@ test("D05: clearing removes Studio's own preferences and nothing else, with or w
     const map = new Map(Object.entries(entries));
     return { map, get length() { return map.size; }, key: (index) => [...map.keys()][index] ?? null, removeItem: (key) => map.delete(key) };
   };
-  for (const load of [async () => ({}), async () => { throw new Error("no simulator"); }]) {
-    const storage = store({ "rrmods-studio-hints": "on", other: "keep", "rrmods-studio-log": "open", "rrmods-studio-future": "1" });
-    assert.equal(await clearPreferences({ load, storage: () => storage }), true);
-    assert.deepEqual([...storage.map.keys()], ["other"]);
-  }
-  let asked = 0;
-  await clearPreferences({ load: async () => ({ clearSimulatorPreferences: () => { asked += 1; } }), storage: () => store({}) });
-  assert.equal(asked, 1, "the simulator clears its own keys");
-  assert.equal(await clearPreferences({ load: async () => ({}), storage: () => { throw new Error("blocked"); } }), false);
+  const storage = store({ "rrmods-studio-hints": "on", other: "keep", "rrmods-studio-log": "open", "rrmods-studio-future": "1" });
+  assert.equal(clearPreferences({ storage: () => storage }), true);
+  assert.deepEqual([...storage.map.keys()], ["other"]);
+  assert.equal(clearPreferences({ storage: () => { throw new Error("blocked"); } }), false);
 });
 
 
@@ -90,4 +86,18 @@ test("public server and package allowlist exclude keys, local builds, private do
     }
     assert.ok(isPublicSiteFile("RRMODS-v1.2.0-beta.1.zip"));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("build choices use complete same-origin snapshots and local bundled mode", async () => {
+  const page = new URL("https://example.com/RRMODS/studio/#simulate/keys");
+  const load = async () => ({ ok: true, json: async () => ({ current: { label: "Release" }, builds: [
+    { label: "Preview", href: "../previews/one/studio/" },
+    { label: "Cross-origin", href: "https://elsewhere.test/studio/" },
+  ] }) });
+  const hosted = await buildChoices(page, null, load);
+  assert.deepEqual(hosted.map((item) => item.label), ["Release", "Preview"]);
+  assert.equal(hosted[1].url, "https://example.com/RRMODS/previews/one/studio/#simulate/keys");
+  const local = await buildChoices(page, "true", load);
+  assert.equal(local[0].selected, true);
+  assert.match(local[1].url, /\?build=bundled#simulate\/keys$/);
 });

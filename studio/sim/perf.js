@@ -7,7 +7,7 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { h } from "./dom.js";
+import { h } from "../js/dom.js";
 import { KEY, OP } from "./input.js";
 
 const SAMPLES = 300;                 /* frames kept for the table and chart */

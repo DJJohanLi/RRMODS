@@ -2,15 +2,14 @@
  * RRMODS Studio: the Diagnose section. Reads log files the user chooses, or a
  * log Studio's simulator hands over (loadLog), shows the result and offers a
  * redacted Markdown report. Parsing is diagnostics-parse.js, the meaning of
- * lines and RESULT codes diagnostics-issues.js and diagnostics-results.js, the
+ * lines and RESULT codes diagnostics-rules.js and diagnostics-rules.js, the
  * report diagnostics-report.js.
  * Copyright (C) 2026 Johan Li and contributors. GPL-3.0-or-later.
  */
 import { el, download, routeLink } from "./dom.js";
-import { groupIssues } from "./diagnostics-issues.js";
+import { groupIssues, describeResult, readmeResults } from "./diagnostics-rules.js";
 import { MAX_LOG_BYTES, NOT_SIMULATED, SIMULATOR_LABEL, UNKNOWN, moduleRefused, moduleStarted, parseDiagnostics, shown } from "./diagnostics-parse.js";
 import { exportBugReport } from "./diagnostics-report.js";
-import { describeResult, readmeResults } from "./diagnostics-results.js";
 import { loadReadme } from "./repo-files.js";
 
 const MAX_EVIDENCE = 24;

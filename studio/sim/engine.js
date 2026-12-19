@@ -13,13 +13,12 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { KEY, OP, keyName } from "./input.js";
+import { KEY, OP, keyName, FX_BEATS, FX_CHANNEL_NAMES, PANEL, PANEL_MAX, PANEL_SEND } from "./input.js";
 import { MENU_TICK_MS, ModuleFault } from "./menu-host.js";
 import * as Deck from "./deck.js";
 import * as Pads from "./pads.js";
-import { loaderSettings, withModules, beatFxRequest } from "./loader.js";
+import { loaderSettings, withModules, beatFxRequest } from "../js/config-io.js";
 import { otherModules } from "./module-notes.js";
-import { FX_BEATS, FX_CHANNEL_NAMES, PANEL, PANEL_MAX, PANEL_SEND } from "./switches.js";
 import { SAMPLE_LIBRARY } from "./library.js";
 import { explainKey, explainAction, explainHold } from "./explain.js";
 

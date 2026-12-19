@@ -7,10 +7,9 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { KEY } from "./input.js";
+import { KEY, STOCK_FX, FX_CHANNELS, AUX_POSITIONS, MIC_POSITIONS } from "./input.js";
 import { PAD_MODE_KEYS } from "./engine.js";
-import { STOCK_FX, FX_CHANNELS, AUX_POSITIONS, MIC_POSITIONS } from "./switches.js";
-import { h } from "./dom.js";
+import { h } from "../js/dom.js";
 
 /* Sound Color FX buttons as the panel labels them, in colorfx.c's bank order,
  * with their keys (colorfx.c BANK_KEY; it looks at channel 1's). */

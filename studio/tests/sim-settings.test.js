@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { boot, press, shift, withShift, openMenu, menuRow, turn, logged, bundled, hasSettingsPage, RELEASE, KEY, OP } from "./fixtures/sim.mjs";
 import { createMenu } from "../sim/menu-host.js";
-import { loaderSettings } from "../sim/loader.js";
+import { loaderSettings } from "../js/config-io.js";
 
 const SETTINGS = 4;
 const inSource = hasSettingsPage();

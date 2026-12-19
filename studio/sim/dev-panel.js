@@ -5,7 +5,7 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { h, download } from "./dom.js";
+import { h, download } from "../js/dom.js";
 import { hexId } from "./input.js";
 import { SAMPLE_STATS, SAMPLE_NOTE } from "./engine.js";
 import { logMessage } from "./menu-host.js";

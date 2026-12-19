@@ -3,10 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { classifyLine, groupIssues } from "../js/diagnostics-issues.js";
+import { classifyLine, groupIssues, describeResult, readmeResults, resultKind } from "../js/diagnostics-rules.js";
 import { parseDiagnostics } from "../js/diagnostics-parse.js";
 import { exportBugReport } from "../js/diagnostics-report.js";
-import { describeResult, readmeResults, resultKind } from "../js/diagnostics-results.js";
 
 const README = fs.readFileSync(new URL("../../README.md", import.meta.url), "utf8");
 const LOADER = fs.readFileSync(new URL("../../source/src/loader/autoexec.in.sh", import.meta.url), "utf8");

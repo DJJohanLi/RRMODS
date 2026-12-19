@@ -10,12 +10,12 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { h, download } from "./dom.js";
-import { recall, remember } from "./storage.js";
+import { h, download } from "../js/dom.js";
+import { recall, remember } from "../js/preferences.js";
 
 const LOG_FILE_NAME = "rrmods_log.txt";
 const MAX_LINES = 2000;
-export const LOG_STORAGE = "rrmods-studio-log";   /* "closed" keeps the strip folded */
+const LOG_STORAGE = "rrmods-studio-log";   /* "closed" keeps the strip folded */
 const BOOT_LINES = 400;                    /* of those, kept from the start of the latest boot */
 const BOOT_FIRST = / rrmods v[\d.]+ \(\S+\) loaded /;   /* rrm_core.c's first line of a boot */
 const STICK_PX = 4;                        /* this close to the bottom counts as following */

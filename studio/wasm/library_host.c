@@ -3,7 +3,7 @@
  * stick: which exports are there (platform/media.h), what export.pdb holds
  * (XZ Mods' pdb.h), each track's analysis and which tracks have stems.
  *
- * JavaScript describes each stick once, before boot (sim/browser-library.js):
+ * JavaScript describes each stick once, before boot (sim/library.js):
  *   studio_lib_begin(kind)                              2 = USB1, 3 = USB2
  *   studio_lib_track(id, bpm_x100, secs, rating, color), then for its texts:
  *     write UTF-8 to studio_lib_str(), studio_lib_track_text(field)

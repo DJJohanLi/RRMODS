@@ -11,7 +11,7 @@ a supported USB write.
 | --- | --- | --- | --- | --- |
 | Discover | `js/features.js` `mountFeatureShowcase` | | `css/discover.css` | Compare stock and MODS capabilities and link to practice. |
 | Learn | `js/features.js` `mountFeatureDirectory`, `js/manual.js` (`manual-contents.js`) | `js/readme.js`, `js/markdown.js` | `css/learn.css` | Feature cards derived from `README.md` at runtime, and the README rendered as the manual. |
-| Emulator | `sim/ui.js` `mountSimulator`, `js/lessons.js` | `sim/engine.js` and friends | `sim/simulator.css`, `css/simulate.css` | Run the RRMODS C code on a simulated XDJ-RR, with lessons, a log strip and developer tools. |
+| Emulator | `sim/ui.js` `mountSimulator`, `js/lessons.js` | `sim/engine.js` and friends | `sim/simulator.css`, `sim/panel.css` | Run the RRMODS C code on a simulated XDJ-RR, with lessons, a log strip and developer tools. |
 | Configure | `js/config-panel.js` (`config-rows.js`, `config-banks.js`, `config-review.js`) | `js/config.js`, `js/config-groups.js`, `js/config-details.js`, `js/config-derived.js`, `js/config-source.js`, `js/config-install.js`, `js/config-io.js` | `css/configure.css` | Edit, review, validate and export `RRMODS.txt`; pass supported visual settings to the simulator. |
 | Install | `js/install.js` (`release-picker.js`) | `js/releases.js`, `js/release-verify.js`, `js/install-plan.js`, `js/install-usb.js`, `js/zip.js` | `css/install.css` | Guide manual preparation and optionally verify a ZIP and inspect or prepare a selected USB directory. |
 | Diagnose | `js/diagnostics.js` | `js/diagnostics-parse.js`, with `-lines`, `-attempt`, `-issues`, `-results`, `-telemetry` and `-report` | `css/diagnose.css` | Explain local logs, show evidence and explicitly export a redacted Markdown report. |
@@ -67,7 +67,7 @@ the release file allowlist, the release host and name, and firmware 1.08.
 `tools/pack-site.mjs` collects the static site's public inputs from the selected checkout and builds a
 catalogue of complete snapshots. `builds.json` identifies each build by source version and commit and
 links to other approved snapshots if present. `js/release-picker.js` is shared by Emulator, Configure
-and Install, and uses `sim/build-picker.js` to navigate between complete snapshots. Releases without
+and Install, and navigates between complete snapshots. Releases without
 a source build are available in Install and disabled in the other two views, with source availability
 help. In local development the picker switches between live source and the saved WASM.
 The `Studio` Actions workflow rebuilds and checks the WASM before it packages a site.
@@ -174,11 +174,11 @@ steps, never in success. It only targets `autoexec.bin` and `RRMODS.txt`
 plus their named backups. Firmware version, FAT32 format and on-device boot are manual checks.
 
 Diagnose reads the newest attempt in `log.txt` and the newest start in `rrmods_log.txt`.
-`diagnostics-attempt.js` compares their version, process number and times since power-on. Only a core
+`diagnostics-parse.js` compares their version, process number and times since power-on. Only a core
 log from the same start can confirm an attempt; one from another start is left out and said to be. A
 load counts as confirmed when its own `CORE=READY` or a matching `CORE_READY` says so and no failed
 `RESULT` follows. A log that stops early, was shortened (`# studio: N lines omitted`) or reached the
-core's 512 KB limit never reads as a clean success. `diagnostics-issues.js` sorts single lines into
+core's 512 KB limit never reads as a clean success. `diagnostics-rules.js` sorts single lines into
 failed, check, note and not recognised.
 
 It presents startup, loaded and refused modules, lines to check, recovery and raw evidence in that

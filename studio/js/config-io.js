@@ -3,7 +3,7 @@
  * prepares the two exports (the full file and the loader copy). Pure, so Node
  * tests run them; the panel (config-panel.js) does the downloading.
  */
-import { getLoaderReport, serializeConfig, validateConfig } from "./config.js";
+import { CORE_CONFIG_MAX_BYTES, getLoaderReport, serializeConfig, validateConfig } from "./config.js";
 import { RELEASE_CONFIG_URL, fetchText } from "./repo-files.js";
 
 /** Fetch the release RRMODS.txt. Throws a plain-language error instead of returning an empty file. */
@@ -27,4 +27,29 @@ export function prepareExport(state, { loaderCopy = false } = {}) {
   return loaderCopy
     ? { filename: "RRMODS-loader.txt", text: report.text, lines: report.lineCount }
     : { filename: "RRMODS.txt", text, lines: report.lineCount };
+}
+
+/** The effective settings read by the core after the loader has filtered the file. */
+export function loaderSettings(text) {
+  return getLoaderReport(String(text)).text.slice(0, CORE_CONFIG_MAX_BYTES);
+}
+
+/** Loader settings with modules switched on or off by name. The file's other lines for them stay out of the way. */
+export function withModules(settings, modules = {}) {
+  const names = Object.keys(modules);
+  if (!names.length) return settings;
+  const kept = settings.split("\n").filter((line) => line && !names.includes(line.split("=")[0].trim().toLowerCase()));
+  return `${[...kept, ...names.map((name) => `${name} = ${modules[name] ? "on" : "off"}`)].join("\n")}\n`.slice(0, CORE_CONFIG_MAX_BYTES);
+}
+
+/**
+ * rrfx_select: the Beat FX to start with, as a type 1..8, or 0. names: the C
+ * code's effect names by type. The loader takes a number or a name; with
+ * anything else it stops before RRMODS starts (RRFX_SELECT_INVALID).
+ */
+export function beatFxRequest(settings, names) {
+  const value = settings.split("\n").map((line) => /^ *rrfx_select *= *(.*)$/.exec(line)?.[1]).filter((found) => found != null).at(-1)?.replace(/ /g, "").toUpperCase();
+  if (!value) return 0;
+  const type = /^[1-8]$/.test(value) ? Number(value) : names.findIndex((name, index) => index && name.toUpperCase() === value);
+  return Math.max(0, type);
 }

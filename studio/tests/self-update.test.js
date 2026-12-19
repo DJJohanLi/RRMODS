@@ -14,7 +14,7 @@ import { SOURCE_ONLY_KEYS, fileNotes } from "../js/config-groups.js";
 import { installProblem } from "../js/config-install.js";
 import { loadSourceSettings, parseSource } from "../js/config-source.js";
 import { parseDiagnostics } from "../js/diagnostics-parse.js";
-import { describeResult, readmeResults } from "../js/diagnostics-results.js";
+import { describeResult, readmeResults } from "../js/diagnostics-rules.js";
 import { otherFeatures } from "../js/features.js";
 import { learnIndex } from "../js/readme.js";
 import { addMadeUpFeature, copySite } from "./fixtures/site-copy.mjs";

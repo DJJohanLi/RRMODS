@@ -28,7 +28,7 @@ function section(lines, title, value, ref) {
   lines.push(`### ${title}`, "", md(text), "", `Evidence: ${cite(ref)}`, "");
 }
 
-/** The report as Markdown. resultText: what the last RESULT means, when the caller knows it (diagnostics-results.js). */
+/** The report as Markdown. resultText: what the last RESULT means, when the caller knows it (diagnostics-rules.js). */
 export function exportBugReport(report, { notes = "", includeTelemetry = true, resultText = "" } = {}) {
   const s = report.summary;
   const lines = [

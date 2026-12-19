@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { createMenu, logMessage } from "../sim/menu-host.js";
 import { SAMPLE_LIBRARY } from "../sim/library.js";
 import { buildMenu, bundled, RELEASE, KEY, OP } from "./fixtures/sim.mjs";
-import { loaderSettings } from "../sim/loader.js";
+import { loaderSettings } from "../js/config-io.js";
 
 const built = await buildMenu();
 const skip = built.skip ?? false;

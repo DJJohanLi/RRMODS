@@ -7,7 +7,7 @@
  * GPL-3.0-or-later.
  */
 
-import { loadSampleLibrary } from "./browser-library.js";
+import { loadSampleLibrary } from "./library.js";
 
 export const MENU_WASM_URL = new URL("../wasm/menu.wasm", import.meta.url);
 

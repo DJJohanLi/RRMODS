@@ -6,7 +6,7 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * GPL-3.0-or-later.
  */
-import { h } from "./dom.js";
+import { h } from "../js/dom.js";
 import { KEY, OP } from "./input.js";
 import { HOLD_MS, SAMPLE_NOTE } from "./engine.js";
 import { otherModules, unknownRowHelp } from "./module-notes.js";

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { boot, press, withShift, shift, explained, KEY, OP } from "./fixtures/sim.mjs";
 import * as Deck from "../sim/deck.js";
 import * as Pads from "../sim/pads.js";
-import { STOCK_FX, FX_CHANNELS, AUX_POSITIONS, MIC_POSITIONS } from "../sim/switches.js";
+import { STOCK_FX, FX_CHANNELS, AUX_POSITIONS, MIC_POSITIONS } from "../sim/input.js";
 import { SAMPLE_LIBRARY } from "../sim/library.js";
 import { PlayScreen, WIDTH, HEIGHT } from "../sim/screen.js";
 

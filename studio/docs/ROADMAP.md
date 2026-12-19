@@ -1,7 +1,6 @@
 # RRMODS Studio — audit and remediation roadmap
 
 Date: 2026-12-15
-Detailed evidence: [`AUDIT-2026-12-15.md`](AUDIT-2026-12-15.md)
 
 This is the actionable tracker for the fresh Studio audit. Check an item only when its code and regression coverage are complete. No production RRMODS behavior or on-device graphics should change as part of this Studio remediation.
 
@@ -50,7 +49,7 @@ This is the actionable tracker for the fresh Studio audit. Check an item only wh
 
 ## Phase 5: accuracy against the manual and the C
 
-Evidence: [`AUDIT-ACCURACY-2026-12-15.md`](AUDIT-ACCURACY-2026-12-15.md). Overlaps: E03 includes A03 and C05; E08 includes C09.
+Overlap between original audit findings: E03 includes A03 and C05; E08 includes C09.
 
 - [x] **E01: switch order.** BEAT EFFECTS reads ECHO, REVERB, FLANGER; AUX reads OFF, LINE, PORTABLE. (§1 #1-2)
 - [x] **E02: pad modes.** BEAT LOOP 2/4/8/16 and SLIP LOOP 1/16 to 1/2, second pages on a repeat press (HOT CUE2, BEAT LOOP2, SLIP LOOP2), slip loop limit of 8 s, pads light. (§1 #9-10, #17)

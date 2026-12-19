@@ -123,13 +123,13 @@ Another firmware version is a manual, reviewed change: `SUPPORTED_FIRMWARE` and 
 Nothing is required. `MODULE` lines of a new module show up, a line that sounds like a failure is listed
 as "not recognised", and `RESULT` meanings come from the README's table. To explain a line better:
 
-1. Add a rule to `RULES` in `js/diagnostics-issues.js`: a pattern, a level (`error`, `warning`, `note` or
+1. Add a rule to `RULES` in `js/diagnostics-rules.js`: a pattern, a level (`error`, `warning`, `note` or
    none for a healthy line) and one plain sentence. Name the C or shell line that writes it
    (`// stemsync.c:241`). The first match wins.
 2. A new kind of measurement goes in `js/diagnostics-telemetry.js`, and in `exportBugReport`
    (`js/diagnostics-report.js`) if it belongs in the report. An absent line is "unknown", never success.
    If a simulated log cannot hold it, show it with `shown(report, value)`.
-3. A new `RESULT` code that means failure or success: `js/diagnostics-results.js`, `resultKind`.
+3. A new `RESULT` code that means failure or success: `js/diagnostics-rules.js`, `resultKind`.
    Until then it reads as "not recognised", never as loaded.
 4. Add a fixture line in the source's exact format to `tests/diagnostics-lines.test.js`.
 
@@ -157,7 +157,7 @@ then add its name to `NEEDS` in `tests/browser-check.mjs` with the steps whose p
 - **One section per PR.** Discover, Learn, Emulator, Configure, Install and Diagnose have their own
   JS entry, pure modules and CSS file, so a section change rarely touches another.
 - **Pure first, UI second.** Land a parser or schema change with its Node tests in one PR (for
-  example `diagnostics-issues.js`), then the UI that shows it (`diagnostics.js`) in the next.
+  example `diagnostics-rules.js`), then the UI that shows it (`diagnostics.js`) in the next.
 - **C host and emulator UI apart.** A `wasm/` change plus its rebuilt `menu.wasm` is one PR; the
   JavaScript that uses the new export is the next.
 - **Moves alone.** A rename or file split changes no behaviour and goes in its own PR, with every
@@ -167,9 +167,7 @@ then add its name to `NEEDS` in `tests/browser-check.mjs` with the steps whose p
 
 ## Known gaps
 
-The fresh Studio audit is in [`docs/AUDIT-2026-12-15.md`](docs/AUDIT-2026-12-15.md), and its
-prioritized remediation tracker is in [`docs/ROADMAP.md`](docs/ROADMAP.md). Items below are the
-remaining product/deployment backlog after that tracker.
+The [roadmap](docs/ROADMAP.md) records the audit findings, completed work and remaining checks. Items below are the product and deployment backlog.
 
 - **Deployment.** The Studio workflow packages an allowlisted static site with matching source data, and
   tests it under a subpath. Enabling Pages and selecting the first reviewed release remain maintainer actions.
@@ -183,7 +181,7 @@ remaining product/deployment backlog after that tracker.
 - **Releases are not signed.** Studio trusts GitHub over HTTPS and its SHA-256.
 - **Diagnose.** Fixtures follow the source's formats but are made up. Real logs (refusals, older
   formats, stems) without private paths would be better. The time limits that tie `log.txt` to
-  `rrmods_log.txt` (`js/diagnostics-attempt.js`) are worked out from the code, not measured.
+  `rrmods_log.txt` (`js/diagnostics-parse.js`) are worked out from the code, not measured.
 - **Performance: a Diagnose view over time.** Diagnose parses `CPU`, `CPU_T`, `SCREEN_STAT`/`PROF_SCREEN`,
   `PROF_AUDIO`, `PROF_XRUN` and `CFX_CPU`, but keeps only the latest sample of each and shows most of
   them only in the Markdown report. Wanted: a small timeline over the log's duration

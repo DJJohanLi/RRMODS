@@ -5,10 +5,11 @@
  * the log), sim-source (facts copied from the C) and sim-build (the C build).
  */
 import test from "node:test";
+import { effectStatus } from "../sim/live-effects.js";
 import assert from "node:assert/strict";
 import { createMenu } from "../sim/menu-host.js";
 import { SAMPLE_STATS } from "../sim/engine.js";
-import { loaderSettings, withModules, beatFxRequest } from "../sim/loader.js";
+import { loaderSettings, withModules, beatFxRequest } from "../js/config-io.js";
 import * as Deck from "../sim/deck.js";
 import { SAMPLE_LIBRARY } from "../sim/library.js";
 import { analyse } from "../sim/tracks.js";
@@ -357,4 +358,27 @@ test("Info: Developer tools' sample values reach menu.c and stay across a reboot
   assert.deepEqual(info.slice(3, 5), ["Load 12.50 12.50 12.50", "RAM 100000 MB free+cache (1 free)"]);
   engine.reset();
   assert.equal(openInfo(engine)[3], "Load 12.50 12.50 12.50");
+});
+
+test("the live panel reads the running Beat FX and the actual C Color FX bank", async () => {
+  const engine = await boot("rrfx = on\nrrfx_select = spiral\ncolorfx = stock\ncolorfx_bank2 = space dubecho\nparameter = on\n");
+  engine.step(1500);
+  const view = () => effectStatus(engine.snapshot());
+  assert.equal(view().beat.name, "Spiral");
+  assert.equal(view().beat.on, false);
+  assert.equal(view().beat.value, 50);
+  engine.player("fx-on", 0);
+  engine.key(KEY.LEVEL_DEPTH, 0, OP.ABSOLUTE, 768);
+  engine.step(100);
+  assert.equal(view().beat.on, true);
+  assert.equal(view().beat.value, 75);
+  engine.menu.set("colorFxBank", 1);
+  engine.step(300);
+  press(engine, KEY.COLOR_ECHO, 1);
+  engine.step(300);
+  assert.equal(view().color.name, "Space");
+  assert.match(view().color.detail, /Bank 2/);
+  assert.equal(view().color.on, true);
+  engine.setMode("stock");
+  assert.equal(view().beat.value, 75, "software mode changes retain the physical depth knob position");
 });

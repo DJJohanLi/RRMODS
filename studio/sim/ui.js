@@ -15,11 +15,11 @@ import { createController } from "./controller.js";
 import { PerfPanel } from "./perf.js";
 import { DevPanel } from "./dev-panel.js";
 import { HintsPanel, openMenu } from "./hints.js";
-import { LogPanel, LOG_STORAGE } from "./log-panel.js";
+import { LogPanel } from "./log-panel.js";
 import { LiveEffects } from "./live-effects.js";
 import { fitToWindow } from "./layout.js";
-import { h, download } from "./dom.js";
-import { recall, remember, forget } from "./storage.js";
+import { h, download } from "../js/dom.js";
+import { recall, remember } from "../js/preferences.js";
 
 const CSS_URLS = ["./simulator.css", "./panel.css"].map((file) => new URL(file, import.meta.url));
 const MAX_STEP_MS = 100;          /* a frame never advances the clock more than this (a hidden tab) */
@@ -28,11 +28,6 @@ const PERF_EVERY = 15;            /* frames between Performance table repaints *
 const EXPLAIN_MS = 2500;          /* an explanation stays in the status line this long */
 const BUILD_POLL_MS = 2000;       /* local development: how often to look for a new build */
 const HINTS_STORAGE = "rrmods-studio-hints";   /* "on" / "off" once the user chooses; layout.js decides before */
-
-/** Forget what the simulator keeps in this browser: the Hints choice and the log strip's open state. */
-export function clearSimulatorPreferences() {
-  for (const key of [HINTS_STORAGE, LOG_STORAGE]) forget(key);
-}
 
 /* Keyboard: key -> [firmware key, channel]. Scoped to the simulator. */
 const KEYBOARD = {
@@ -50,7 +45,7 @@ const SHORTCUTS = [
 ];
 
 function ensureStyles() {
-  for (const { href } of CSS_URLS) if (!document.querySelector(`link[href="${href}"]`)) document.head.append(h("link", { rel: "stylesheet", href }));
+  for (const { href } of CSS_URLS) if (![...document.querySelectorAll("link[rel=stylesheet]")].some((link) => link.href === href)) document.head.append(h("link", { rel: "stylesheet", href }));
 }
 
 function savePng(canvas, name) {
