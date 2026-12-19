@@ -103,7 +103,7 @@ lesson or a tool. A reworded heading keeps its lesson; only a heading that is go
   Drive it with `ui.press`, `tap`, `key`, `player` and `light`, timed with `HOLD_MS` and `PAST_HOLD_MS`.
 - **Lesson:** add steps to `PROGRAMS` and a line to `TAKEAWAYS` in `js/lessons.js`. Each step is
   `step(text, [data-control], done(snapshot), hint)`. The lesson id must be a feature id in
-  `js/features.js`, so Learn's "Try it" links to it (`#simulate/<id>`).
+  `js/features.js`, so Learn's "Try it" links to it (`#emulate/<id>`).
 - **A new control:** `c.button`, `knob`, `fader`, `switch`, `selector` or `jog` in `sim/controller.js`,
   with `{ key, channel }` (firmware key) or `{ down, up, action, deck }` (player model), plus `control`.
 

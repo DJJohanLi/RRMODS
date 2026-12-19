@@ -24,7 +24,7 @@ saying what it owns.
 first time its route is shown and preserves its in-memory state across navigation. A mount function
 returns the section's API object, kept in `mounted[route]`. Navigation moves focus to what it shows: the
 linked heading or card, the emulator itself (its shortcuts need focus), else the section's title.
-Examples include `#simulate/color-fx` for a lesson, `#learn/keys` for a feature entry,
+Examples include `#emulate/color-fx` for a lesson, `#learn/keys` for a feature entry,
 `#learn/manual/troubleshooting` for a manual section (older `#learn/reference/<section>` links still land) and
 `#configure/menu_alpha` for a setting.
 A lesson reboots the emulator with the current `RRMODS.txt`. Leaving Emulator pauses its virtual clock.

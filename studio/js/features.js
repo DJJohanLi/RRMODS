@@ -1,6 +1,6 @@
 /*
  * RRMODS Studio: Discover's feature showcase and Learn's feature directory.
- * FEATURES is hand-written: the showcase copy, lessons (#simulate/<id>) and
+ * FEATURES is hand-written: the showcase copy, lessons (#emulate/<id>) and
  * tools, each tied to README headings by id. The directory's cards, and
  * Discover's list of everything the showcase leaves out, are derived from
  * README.md (js/readme.js), so a new README feature shows up with no edit here.

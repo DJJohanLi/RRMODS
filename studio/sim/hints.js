@@ -209,7 +209,7 @@ export class HintsPanel {
       h("details", { class: "hint-more" }, h("summary", { text: "What is estimated here?" }),
         h("ul", {}, ESTIMATES.map((text) => h("li", { text })))),
       h("details", { class: "hint-more" }, h("summary", { text: "Guided lessons" }),
-        h("ul", {}, LESSONS.map(([id, title]) => h("li", {}, h("a", { href: `#simulate/${id}`, text: title }))))));
+        h("ul", {}, LESSONS.map(([id, title]) => h("li", {}, h("a", { href: `#emulate/${id}`, text: title }))))));
     this.stateKey = "";
   }
 
@@ -252,7 +252,7 @@ export class HintsPanel {
         h("strong", { text: gesture.title }),
         h("span", { text: on ? gesture.how : `Off in this RRMODS.txt (${gesture.module}). Turn it on in Configure.` }),
         on && gesture.run ? h("button", { type: "button", class: "hint-show", text: "Show me", onclick: () => this.demo(gesture) }) : null,
-        on && gesture.lesson ? h("a", { class: "hint-show", href: `#simulate/${gesture.lesson}`, text: "Lesson" }) : null);
+        on && gesture.lesson ? h("a", { class: "hint-show", href: `#emulate/${gesture.lesson}`, text: "Lesson" }) : null);
     }));
     const others = otherModules(modules, this.api.engine.menu.about, snapshot.notSimulated);
     this.others.replaceChildren(...(others.length ? [h("h3", { text: "Also running" }),

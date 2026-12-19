@@ -49,12 +49,12 @@ export default async function deploy({ browser }) {
     await picker.locator("option[value^=http]").last().waitFor({ state: "attached" });
     const preview = await picker.locator("option[value^=http]").last().getAttribute("value");
     await picker.selectOption(preview);
-    await page.waitForURL("**/previews/test/studio/#simulate");
+    await page.waitForURL("**/previews/test/studio/#emulate");
     await ready.simulate();
     await picker.locator("option[value^=http]").last().waitFor({ state: "attached" });
     const release = await picker.locator("option[value^=http]").last().getAttribute("value");
     await picker.selectOption(release);
-    await page.waitForURL(`${server.url}#simulate`);
+    await page.waitForURL(`${server.url}#emulate`);
     await ready.simulate();
     await page.waitForLoadState("networkidle");
     assert.deepEqual(missing, [], "every file the site asks for is in the checkout");

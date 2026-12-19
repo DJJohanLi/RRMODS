@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Johan Li and contributors. GPL-3.0-or-later.
  * Browser only. The list itself comes from releases.js.
  */
-import { el } from "./dom.js";
+import { el, routeHash } from "./dom.js";
 import { FIRMWARE_DOWNLOAD, SUPPORTED_FIRMWARE, firmwareNote, loadCatalog, mergeCatalog, parseManifest, pickDefault, settingsNote, settingsVersion } from "./releases.js";
 import { releaseConfigText } from "./repo-files.js";
 
@@ -15,6 +15,7 @@ export async function buildChoices(page, development = null, load = globalThis.f
   const local = development !== null;
   const base = new URL("./", page);
   const current = new URL(page);
+  if (current.hash) current.hash = routeHash(current.hash.slice(1));
   let catalog;
   try {
     const response = await load(CATALOG, { cache: "no-store" });
@@ -34,7 +35,7 @@ export async function buildChoices(page, development = null, load = globalThis.f
     let url;
     try { url = new URL(entry.href, base); } catch { continue; }
     if (url.origin !== current.origin || !url.pathname.endsWith("/studio/") || url.pathname === base.pathname) continue;
-    url.hash = current.hash || "#simulate";
+    url.hash = current.hash || "#emulate";
     choices.push({ label: entry.label, url: url.href, version: entry.version, selected: false });
   }
   return choices;

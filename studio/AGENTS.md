@@ -12,7 +12,7 @@ version in `source/config/RRMODS.txt`, on XDJ-RR firmware **1.08 only**.
 - Static GitHub Pages app: vanilla HTML/CSS/ES modules, no backend, telemetry or third-party
   runtime/CDN assets. Keep workflows local and paths relative. Document browser storage/exports
   honestly. Exactly six sections, in the architecture's order.
-- Use Emulator as the public section name and preserve existing `#simulate` links. Package a complete
+- Use Emulator as the public section name and `#emulate` in URLs. Preserve existing `#simulate` and `#emulator` links. Package a complete
   Studio snapshot for each PR or reviewed preview, including its own rebuilt WASM, public configuration
   and documentation. The `Studio` workflow checks every revision; publishing to Pages is a reviewed
   maintainer action.

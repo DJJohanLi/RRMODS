@@ -11,6 +11,7 @@ export const title = "simulator (keyboard, HOLD chord, selector, transport, hint
 export default async function simulate({ page, browser, base }) {
   const { snap, until, control, scroll } = sim(page);
   await page.locator('#primary-nav [data-route="simulate"]').click();
+  assert.equal(new URL(page.url()).hash, "#emulate");
   await until(() => window.rrmodsSimulator?.engine && document.querySelector(".sim-badge")?.textContent.startsWith("C code"));
   await until(() => window.rrmodsSimulator.snapshot().time > 1200);
   await page.locator(".version-availability").hover();
@@ -125,6 +126,7 @@ export default async function simulate({ page, browser, base }) {
   await page.locator('.xdj-deck-1 [data-control~="shift"]').click();
   await page.evaluate(() => { location.hash = "#learn"; });
   await page.evaluate(() => { location.hash = "#simulate"; });
+  await until(() => location.hash === "#emulate");
   await until(() => !window.rrmodsSimulator.snapshot().shift[1]);
   assert.equal(await page.locator(".is-latched").count(), 0, "and no button is left drawn as held");
   if (await page.locator('.sim-hold[aria-pressed="true"]').count()) await page.getByRole("button", { name: "HOLD", exact: true }).click();

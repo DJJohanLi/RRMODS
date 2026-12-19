@@ -41,9 +41,12 @@ export function h(tag, attributes = {}, ...children) {
   return node;
 }
 
+/** Public route addresses use the action name. Older emulator links still resolve. */
+export const routeHash = (route) => `#${route.replace(/^(?:simulate|emulator)(?=\/|$)/, "emulate")}`;
+
 /** An in-app link: app.js turns a click on [data-route] into navigation without a reload. */
 export function routeLink(text, route, className = "text-link") {
-  return el("a", { class: className, href: `#${route}`, dataset: { route }, text });
+  return el("a", { class: className, href: routeHash(route), dataset: { route }, text });
 }
 
 /** Escape text for the rare places that build HTML strings. */

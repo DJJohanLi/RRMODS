@@ -96,8 +96,8 @@ test("build choices use complete same-origin snapshots and local bundled mode", 
   ] }) });
   const hosted = await buildChoices(page, null, load);
   assert.deepEqual(hosted.map((item) => item.label), ["Release", "Preview"]);
-  assert.equal(hosted[1].url, "https://example.com/RRMODS/previews/one/studio/#simulate/keys");
+  assert.equal(hosted[1].url, "https://example.com/RRMODS/previews/one/studio/#emulate/keys");
   const local = await buildChoices(page, "true", load);
   assert.equal(local[0].selected, true);
-  assert.match(local[1].url, /\?build=bundled#simulate\/keys$/);
+  assert.match(local[1].url, /\?build=bundled#emulate\/keys$/);
 });

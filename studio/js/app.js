@@ -13,7 +13,7 @@ import { mountInstall } from "./install.js";
 import { mountDiagnostics } from "./diagnostics.js";
 import { mountFeatureDirectory, mountFeatureShowcase } from "./features.js";
 import { startLesson } from "./lessons.js";
-import { escapeHtml } from "./dom.js";
+import { escapeHtml, routeHash } from "./dom.js";
 import { clearPreferences } from "./preferences.js";
 import { settingsVersion } from "./releases.js";
 import { releasePicker } from "./release-picker.js";
@@ -91,7 +91,7 @@ function openLogInDiagnose(text) {
 const isRoute = (path) => Object.hasOwn(SECTIONS, path.split("/")[0]);
 
 function currentPath() {
-  const path = location.hash.slice(1).replace(/^emulator(?=\/|$)/, "simulate");
+  const path = location.hash.slice(1).replace(/^emulat(?:e|or)(?=\/|$)/, "simulate");
   if (path === "main" && lastPath) return lastPath;   // the skip link's target, not a section
   return isRoute(path) ? path : "discover";
 }
@@ -123,7 +123,7 @@ function closeMenu() {
 
 function navigate(path) {
   if (!isRoute(path)) path = "discover";
-  if (currentPath() !== path) history.pushState(null, "", `#${path}`);
+  if (currentPath() !== path) history.pushState(null, "", routeHash(path));
   renderRoute();
 }
 
@@ -168,6 +168,7 @@ function routeTarget(route, detail, more) {
 
 function renderRoute() {
   const path = currentPath();
+  if (/^#(?:simulate|emulator)(?=\/|$)/.test(location.hash)) history.replaceState(history.state, "", routeHash(path));
   if (path === lastPath) return;
   const [route, detail, more] = path.split("/");
   const firstLoad = !lastPath;
