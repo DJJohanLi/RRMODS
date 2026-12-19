@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b1118">
+  <meta name="description" content="RRMODS Studio: learn, simulate, configure, install and diagnose RRMODS for the Pioneer XDJ-RR. Local-first and no account required.">
+  <title>RRMODS Studio · Your XDJ-RR, understood</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <!-- base.css first; one file per section after it, in page order. -->
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/discover.css">
+  <link rel="stylesheet" href="./css/learn.css">
+  <link rel="stylesheet" href="./sim/simulator.css">
+  <link rel="stylesheet" href="./css/configure.css">
+  <link rel="stylesheet" href="./css/install.css">
+  <link rel="stylesheet" href="./css/diagnose.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a><!-- handled in js/app.js: #main is not a route -->
+  <header class="site-header">
+    <a class="brand" href="#discover" data-route="discover" aria-label="RRMODS Studio home">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><strong>RRMODS</strong><small>STUDIO</small></span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav id="primary-nav" aria-label="Main navigation">
+      <a href="#discover" data-route="discover">Discover</a>
+      <a href="#learn" data-route="learn">Learn</a>
+      <a href="#emulate" data-route="simulate">Emulator</a>
+      <a href="#configure" data-route="configure">Configure</a>
+      <a href="#install" data-route="install">Install</a>
+      <a href="#diagnose" data-route="diagnose">Diagnose</a>
+    </nav>
+    <span class="version-tag" hidden></span><!-- the version in source/config/RRMODS.txt, filled by js/app.js -->
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="view discover-view" data-view="discover" aria-labelledby="discover-title">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1 id="discover-title">Unlock more from your XDJ-RR.</h1>
+          <p class="hero-description">More effects, 3-band waveforms, and performance controls. Practise on the screen, then prepare your USB stick.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="#discover/features" data-route="discover/features">Explore features</a>
+            <a class="button secondary" href="#emulate" data-route="simulate">Try the emulator</a>
+            <a class="button secondary" href="#install" data-route="install">Install RRMODS</a>
+          </div>
+        </div>
+        <div class="hero-device">
+          <img src="../images/rrmods-social-preview.png" width="1280" height="640" alt="RRMODS for XDJ-RR, with eight Beat FX, sixteen Color FX, and stems" loading="lazy">
+          <div class="device-caption"><span>RRMODS artwork by Johan Li</span><a href="#learn" data-route="learn">Learn the controls →</a></div>
+        </div>
+      </div>
+
+      <div class="compatibility-strip">
+        <div><span class="mini-label">HARDWARE</span><strong>Pioneer XDJ-RR</strong></div>
+        <div><span class="mini-label">FIRMWARE</span><strong>1.08 only</strong></div>
+        <div><span class="mini-label">OPERATION</span><strong>RAM only. Power-cycle to stock.</strong></div>
+        <div><span class="mini-label">MADE BY</span><strong><a href="https://github.com/DJJohanLi/RRMODS" target="_blank" rel="noopener noreferrer">Johan Li & contributors ↗</a></strong></div>
+      </div>
+
+      <section class="section-block" id="feature-showcase" aria-labelledby="features-title">
+        <h2 id="features-title">What RRMODS adds</h2>
+        <div id="feature-showcase-root"></div>
+        <div class="resource-links">
+          <a class="resource-card" href="../images/rrmods-features.png" data-lightbox data-lightbox-alt="The original RRMODS feature poster by Johan Li">
+            <img src="../images/rrmods-features.png" width="1280" height="1580" alt="" loading="lazy">
+            <span><strong>Feature poster</strong><small>Every feature on one page, by Johan Li.</small></span>
+          </a>
+          <a class="resource-card" href="#learn/manual" data-route="learn/manual">
+            <span class="resource-glyph" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span><strong>Read the manual</strong><small>Every control, setting and fix, in full.</small></span>
+          </a>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" data-view="learn" aria-labelledby="learn-title" hidden>
+      <div id="learn-index">
+        <div class="page-heading"><h1 id="learn-title">Learn the controls</h1><p>Choose a feature and practise on the XDJ-RR emulator. For every detail, <a href="#learn/manual" data-route="learn/manual">read the RRMODS manual</a>.</p></div>
+        <div id="feature-directory-root"></div>
+        <details class="guide-illustration">
+          <summary>RRMODS control chart</summary>
+          <img src="../images/rrmods-controls.png" width="1280" height="640" alt="Illustrated RRMODS control reference for the XDJ-RR" loading="lazy">
+          <a class="text-link" href="../images/rrmods-controls.png" data-lightbox>View full size</a>
+        </details>
+      </div>
+      <div id="manual-root" aria-label="RRMODS manual" role="region" hidden></div>
+    </section>
+
+    <section class="view" data-view="simulate" aria-labelledby="simulate-title" hidden>
+      <div class="simulator-heading">
+        <h1 id="simulate-title">XDJ-RR emulator</h1>
+        <p>The real RRMODS code, running on a simulated player. Flip between MODS and STOCK to compare.</p>
+      </div>
+      <div id="simulator-root" aria-busy="true"><p class="loading-panel">Loading the RRMODS C code…</p></div>
+      <noscript><p class="notice warning">Enable JavaScript to use the screen preview.</p></noscript>
+    </section>
+
+    <section class="view" data-view="configure" aria-labelledby="configure-title" hidden>
+      <div class="page-heading"><h1 id="configure-title">Configure RRMODS</h1><p>Choose which mods run on your player. Start from the release settings or import your own RRMODS.txt.</p></div>
+      <div id="config-root"></div>
+    </section>
+
+    <section class="view" data-view="install" aria-labelledby="install-title" hidden>
+      <div class="page-heading"><h1 id="install-title">Prepare your XDJ-RR USB</h1><p>Pioneer XDJ-RR · firmware 1.08 · FAT32 USB</p></div>
+      <div id="install-root"></div>
+    </section>
+
+    <section class="view" data-view="diagnose" aria-labelledby="diagnose-title" hidden>
+      <div class="page-heading"><h1 id="diagnose-title">Check RRMODS logs</h1><p>Choose files from <code>RRMODS_LOG/attempt-N/</code> on your USB. Studio processes them locally.</p></div>
+      <div id="diagnostics-root"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div>
+      <p>RRMODS Studio is an independent companion to <a href="https://github.com/DJJohanLi/RRMODS" target="_blank" rel="noopener noreferrer">RRMODS by Johan Li</a>. Not affiliated with or endorsed by Pioneer DJ or AlphaTheta.</p>
+      <p>GPL-3.0-or-later. The emulator includes parts of XZ Mods (MIT, © 2026 VJ.Tools). <a href="./NOTICES.txt" id="show-notices">Licences and notices</a></p>
+    </div>
+    <div>
+      <p>Test at home first. Simulation is not hardware verification.</p>
+      <p>No account, no tracking. This browser remembers Hints and the emulator log strip. <button type="button" class="link-button" id="clear-preferences">Clear saved preferences</button> <span id="preferences-status" role="status"></span></p>
+    </div>
+  </footer>
+  <dialog id="notices-dialog" class="notices-dialog" aria-labelledby="notices-title">
+    <div class="notices-header"><h2 id="notices-title">Licences and notices</h2><button class="button secondary" type="button" id="close-notices" autofocus>Close</button></div>
+    <p><a href="../LICENSE" target="_blank" rel="noopener noreferrer">Full GPL licence</a> · <a href="./NOTICES.txt" target="_blank" rel="noopener noreferrer">Original notice text</a></p>
+    <p id="build-source" hidden><a id="source-archive" download="RRMODS-Studio-source.tar.gz">Download matching source</a> <a id="source-revision" target="_blank" rel="noopener noreferrer" hidden>Source revision</a></p>
+    <pre id="notices-content">Loading notices…</pre>
+  </dialog>
+</body>
+</html>

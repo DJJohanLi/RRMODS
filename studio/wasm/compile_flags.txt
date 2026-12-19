@@ -1,0 +1,8 @@
+--target=wasm32-unknown-unknown
+-ffreestanding
+-fno-builtin
+-nostdlib
+-Wall
+-Wno-unused-function
+-Iinclude
+-I../../source/third_party/xz/upstream

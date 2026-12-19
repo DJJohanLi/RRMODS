@@ -1,0 +1,223 @@
+/* RRMODS Studio: Simulate's page heading and the lesson panel (js/lessons.js).
+ */
+
+.simulator-heading { margin-bottom: 18px; }
+.simulator-heading h1 { font-size: clamp(1.8rem, 3vw, 3rem); }
+
+.studio-tutorial {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: #16252b;
+}
+.studio-tutorial h2 { font-size: 1rem; margin: 0; }
+.studio-tutorial h3 { width: 100%; margin: 0; }
+.studio-tutorial > p { width: auto; margin: 0; color: var(--muted); font-size: .82rem; }
+.studio-tutorial > p:nth-of-type(2), .lesson-actions, .studio-tutorial > p:last-child { grid-column: 1 / -1; }
+.studio-tutorial .button { padding: 8px 14px; font-size: .78rem; }
+.lesson-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.lesson-actions button {
+  background: var(--panel-raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+.tutorial-highlight { outline: 3px solid var(--amber) !important; outline-offset: 4px; position: relative; z-index: 2; }
+
+/* RRMODS Studio simulator: an original rendering of the XDJ-RR top panel.
+ * The panel itself is in panel.css. The player is laid out at one design size (1360 x 760, ui.js DESIGN and
+ * .sim-device below) and scaled to fit the window (ui.js layout()); below
+ * 760 px wide, or when it would get too small, it stacks instead (.is-narrow).
+ * Copyright (C) 2026 Johan Li and contributors. GPL-3.0-or-later. */
+
+.sim {
+  --panel: #181b1f;
+  --edge: #2a2f36;
+  --rubber-hi: #3a3f47;
+  --rubber: #262a30;
+  --rubber-lo: #1b1e22;
+  --silk: #dde2e8;
+  --dim: #8a929c;
+  --green: #36d97f;
+  --orange: #ffa133;
+  --red: #ff4d3f;
+  --blue: #47a3ff;
+  --hold: #ffd34d;
+  color: var(--silk);
+  font: 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The Simulate page gives the player the whole window: no page width cap,
+ * thin padding, and on desktop the page heading becomes a label for screen
+ * readers only (the navigation already says Simulate). */
+main:has(> .view[data-view="simulate"]:not([hidden])) { max-width: none; }
+.view:has(> #simulator-root) { padding: 8px 16px 8px; }
+.view:has(> #simulator-root) > .simulator-heading { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+.view:has(> #simulator-root) > .simulator-heading h1 { margin: 0; font-size: 1.2rem; }
+.view:has(> #simulator-root) > .simulator-heading p { margin: 0; color: #9aa4b2; font-size: .85rem; }
+@media (min-width: 760px) {
+  .view:has(> #simulator-root) > .simulator-heading {
+    position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+@media (max-width: 759px) { .view:has(> #simulator-root) { padding: 10px 8px 8px; } }
+
+/* -------------------------------- toolbar -------------------------------- */
+.sim-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sim-fullscreen[hidden] { display: none; }
+.sim-button {
+  appearance: none; border: 1px solid #39414b; border-radius: 7px; background: #20252b; color: var(--silk);
+  font: 600 12.5px/1 system-ui, sans-serif; padding: 9px 12px; cursor: pointer; white-space: nowrap;
+}
+.sim-button:hover { background: #2a3038; }
+.sim-button:disabled { opacity: .45; cursor: not-allowed; }
+.sim-button[aria-expanded="true"] { border-color: var(--blue); color: #fff; }
+.sim-hold[aria-pressed="true"] { background: var(--hold); color: #191919; border-color: var(--hold); }
+.sim-mode { display: inline-flex; padding: 3px; gap: 3px; border-radius: 9px; background: #0d0f12; border: 1px solid #333a43; }
+.sim-mode-pos {
+  appearance: none; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; background: transparent; color: var(--dim);
+  font: 800 12px/1 system-ui, sans-serif; letter-spacing: .06em;
+}
+.sim-mode-pos[aria-checked="true"][data-mode="mods"] { background: #1f7a4a; color: #fff; }
+.sim-mode-pos[aria-checked="true"][data-mode="stock"] { background: #e6e9ee; color: #111; }
+.sim-status { flex: 1 1 260px; min-width: 0; margin: 0 4px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-status.is-explain { color: var(--hold); }
+.sim-more { position: relative; }
+.sim-more summary { list-style: none; }
+.sim-more summary::-webkit-details-marker { display: none; }
+.sim-more-menu {
+  position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); display: grid; gap: 6px; min-width: 260px; padding: 12px;
+  background: #1a1e23; border: 1px solid #39414b; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5);
+}
+.sim-keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 6px 0 0; font-size: 11.5px; }
+.sim-keys dt { font-weight: 700; } .sim-keys dd { margin: 0; color: var(--dim); }
+.sim-badge { color: var(--dim); font-size: 11px; }
+/* One readout strip, styled like an instrument's status display. */
+.sim-live { margin: 0 0 8px; padding: 7px 12px; border: 1px solid #313b44; border-radius: 7px; background: #11171c; }
+.sim-live[hidden] { display: none; }
+.sim-live-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; color: #bac7d1; font-size: 11px; }
+.sim-live-heading span { color: #94a2ae; font-size: 10px; }
+.sim-live-grid { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr; }
+.sim-live-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 3px; padding: 1px 12px; border-inline-start: 1px solid #2f3941; min-width: 0; }
+.sim-live-card:first-child { border-inline-start: 0; padding-inline-start: 0; }
+.sim-live-card:last-child { padding-inline-end: 0; }
+.sim-live-label { color: #9baab6; font-size: 11px; white-space: nowrap; }
+.sim-live-label::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%; background: #56636f; vertical-align: 1px; transition: background 160ms ease, box-shadow 160ms ease; }
+.sim-live-card.is-active .sim-live-label::before { background: #65daae; box-shadow: 0 0 6px #65daae73; }
+.sim-live-detail, .sim-live-amount { color: #a0afbd; font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+.sim-live-name { color: #edf3f7; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; font-weight: 650; }
+.sim-live-card.is-active .sim-live-name { color: #9ce4c6; }
+.sim-live-detail, .sim-live-meter { grid-column: 1 / -1; }
+@media (min-width: 760px) { .sim-live-name, .sim-live-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+.sim-live-meter { display: flex; align-items: center; gap: 8px; }
+.sim-live-meter:has(meter[hidden]) { display: none; }
+.sim-live-meter meter { flex: 1 1 30px; min-width: 0; height: 7px; accent-color: #70b9d9; }
+.sim-live-meter meter::-webkit-meter-bar { background: #293842; border: 0; border-radius: 3px; }
+.sim-live-meter meter::-webkit-meter-optimum-value { background: #70b9d9; border-radius: 3px; }
+.sim-live-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 759px) {
+  .sim-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
+  .sim-live-card:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; }
+  .sim-live-card:nth-child(n+3) { border-block-start: 1px solid #2f3941; padding-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .sim-live-label::before { transition: none; } }
+.sim-button:focus-visible, .hw-button:focus-visible, .hw-knob:focus-visible, .hw-jog:focus-visible, .sim-mode-pos:focus-visible,
+.hw-encoder:focus-visible, .hw-fader:focus-visible, .hw-switch-pos:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ------------------------------ stage and fit ---------------------------- */
+.sim-stage { position: relative; display: flex; gap: 12px; align-items: flex-start; justify-content: center; }
+.sim-main { display: grid; gap: 10px; flex: none; min-width: 0; align-content: start; }   /* the player, then the log */
+.sim-fit { position: relative; flex: none; }
+.sim-device { width: 1360px; height: 760px; transform-origin: 0 0; }
+.sim.is-holding .xdj { box-shadow: 0 0 0 3px var(--hold); }
+.sim[data-mode="stock"] .xdj { box-shadow: 0 0 0 2px #59606a; }
+
+/* ---------------------------------- hints -------------------------------- */
+.sim-hints {
+  flex: 0 0 280px; box-sizing: border-box; max-height: var(--sim-room, calc(100vh - 24px)); overflow: auto; position: sticky; top: 12px;
+  padding: 14px 16px; border-radius: 12px; background: #161a1f; border: 1px solid var(--edge); font-size: 13px; line-height: 1.45;
+}
+.sim-hints[hidden] { display: none; }.sim.hints-below .sim-stage { flex-direction: column; }
+.sim.hints-below .sim-hints { position: static; flex: none; width: 100%; max-height: none; }
+.sim.hints-below .hint-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.hint-lesson:empty { display: none; }
+.hint-tip kbd { padding: 1px 6px; border: 1px solid #4a525c; border-bottom-width: 2px; border-radius: 4px; background: #23282e; font: 600 11.5px/1.4 system-ui, sans-serif; color: #fff; }
+.sim-hints h3 { margin: 0 0 6px; font-size: 14px; }
+.sim-hints p { margin: 0 0 8px; color: #c4cad2; }
+.hint-now { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--edge); }
+.hint-row strong { color: #fff; }
+.hint-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.hint-list li { display: grid; gap: 3px; padding: 9px 10px; border-radius: 8px; background: #1d2228; }
+.hint-list li.is-off { opacity: .6; }
+.hint-list span { color: #b9c0c9; }
+.hint-show {
+  justify-self: start; margin-top: 4px; appearance: none; border: 1px solid #3f6a4f; border-radius: 6px; background: #1d3527; color: #bff0d0;
+  font: 700 11.5px/1 system-ui, sans-serif; padding: 6px 10px; cursor: pointer; text-decoration: none;
+}
+.sim-hints.is-busy .hint-show { opacity: .5; pointer-events: none; }
+.hint-more { margin-top: 12px; }
+.hint-more summary { cursor: pointer; font-weight: 700; }
+.hint-more dl { margin: 8px 0 0; } .hint-more dt { font-weight: 700; margin-top: 6px; } .hint-more dd { margin: 0; color: #b9c0c9; }
+.hint-more ul { margin: 8px 0 0; padding-left: 18px; } .hint-more a { color: #9cd0ff; }
+.hint-lesson .studio-tutorial { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: #1f2a20; border: 1px solid #355c3f; }
+.hint-lesson .studio-tutorial h2 { margin: 0 0 4px; font-size: 15px; }
+.hint-lesson .lesson-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ------------------------------- RRMODS log ------------------------------ */
+/* width 0 + min-width 100%: long lines scroll inside, never widen the column */
+.sim-log { width: 0; min-width: 100%; box-sizing: border-box; border-radius: 10px; background: #111418; border: 1px solid var(--edge); }
+.sim-log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 4px 8px; }
+.sim-log-toggle {
+  appearance: none; border: 0; background: none; color: var(--silk); cursor: pointer; padding: 4px 2px;
+  display: inline-flex; gap: 8px; align-items: baseline; font: 700 12px/1 system-ui, sans-serif;
+}
+.sim-log-toggle::before { content: "▾"; color: var(--dim); }
+.sim-log.is-closed .sim-log-toggle::before { content: "▸"; }
+.sim-log-count, .sim-log-note { color: var(--dim); font: 400 11px/1 system-ui, sans-serif; }
+.sim-log-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.sim-log-button {
+  appearance: none; border: 1px solid #39414b; border-radius: 6px; background: #20252b; color: var(--silk);
+  font: 600 11px/1 system-ui, sans-serif; padding: 5px 8px; cursor: pointer; white-space: nowrap;
+}
+.sim-log-button:hover { background: #2a3038; }
+.sim-log-lines {
+  margin: 0; height: calc(8 * 1.45em); overflow: auto; padding: 6px 10px; border-top: 1px solid var(--edge);
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: #b9c7b9; white-space: pre;
+}
+.sim-log-lines[hidden] { display: none; }
+.sim-log-button:focus-visible, .sim-log-toggle:focus-visible, .sim-log-lines:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ------------------------------ drawers ---------------------------------- */
+.sim-drawer { margin-top: 14px; padding: 14px; border-radius: 12px; background: #15181c; border: 1px solid var(--edge); }
+.perf-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.perf-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.perf-table th, .perf-table td { padding: 3px 10px; text-align: right; border-bottom: 1px solid #262a30; }
+.perf-table th[scope="row"] { text-align: left; font-weight: 600; }
+.perf-chart { display: block; width: 100%; max-width: 600px; height: 90px; margin-top: 8px; background: #0f1114; border-radius: 6px; }
+.perf-note, .perf-result, .dev-hint, .dev-status { color: var(--dim); max-width: 72ch; }
+.dev { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+.dev h3 { margin: 0 0 6px; font-size: 13px; } .dev h4 { margin: 10px 0 4px; font-size: 12px; }
+.dev-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.dev-log { height: 320px; overflow: auto; margin: 0; padding: 6px 8px; list-style: none; background: #0f1114; border-radius: 6px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dev-log time { color: #5f6873; }
+.dev-log .is-log { color: #8be28b; }
+.dev-log .is-key { color: #9cc9ff; }
+.dev-log .is-player { color: #ffcc80; }
+.dev-log .is-explain { color: var(--hold); }
+.dev-config { width: 100%; box-sizing: border-box; font: 11px/1.4 ui-monospace, monospace; background: #0f1114; color: var(--silk); border: 1px solid #2c3137; border-radius: 6px; }
+.dev-field { display: grid; gap: 4px; }
+.dev-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.dev-stats input { width: 100%; box-sizing: border-box; }
+.dev-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 2px 8px; font-size: 11px; }
+
+.tutorial-highlight { outline: 3px solid var(--hold) !important; outline-offset: 3px; }
+
+/* Real fullscreen (from Big screen). */
+.sim:fullscreen { box-sizing: border-box; padding: 10px 14px; overflow: auto; background: #0b0d10; }
+
+@media (prefers-reduced-motion: reduce) { .hw-button, .hw-jog-ring, .sim-live-card { transition: none; } }

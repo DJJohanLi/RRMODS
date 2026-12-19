@@ -1,0 +1,95 @@
+name: Studio
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this reviewed site to GitHub Pages
+        type: boolean
+        default: false
+      preview_ref:
+        description: Optional reviewed branch, tag or PR ref in this repository
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: checkout
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install Studio test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld patch
+          npm install --prefix "$RUNNER_TEMP/studio-deps" --no-save playwright@1.60.0
+          "$RUNNER_TEMP/studio-deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "STUDIO_PLAYWRIGHT=$RUNNER_TEMP/studio-deps/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: Build and verify this revision
+        working-directory: checkout/studio
+        run: |
+          sh wasm/build-menu.sh
+          npm run verify
+      - name: Package this revision
+        run: |
+          node checkout/studio/tools/pack-site.mjs --source checkout --out "$RUNNER_TEMP/site"
+      - name: Check out reviewed preview
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_ref != ''
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.preview_ref }}
+          path: preview
+          persist-credentials: false
+      - name: Build and verify reviewed preview
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_ref != ''
+        working-directory: preview
+        run: |
+          if [ ! -d studio ]; then
+            cp -R "$GITHUB_WORKSPACE/checkout/studio" studio
+          fi
+          cd studio
+          sh wasm/build-menu.sh
+          npm run verify
+      - name: Add preview to build selector
+        if: github.event_name == 'workflow_dispatch' && inputs.preview_ref != ''
+        env:
+          PREVIEW_REF: ${{ inputs.preview_ref }}
+        run: |
+          node checkout/studio/tools/pack-site.mjs --source preview --out "$RUNNER_TEMP/site" --preview selected --label "$PREVIEW_REF"
+      - name: Downloadable preview
+        uses: actions/upload-artifact@v5
+        with:
+          name: rrmods-studio
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
+      - name: Prepare Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

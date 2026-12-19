@@ -1,0 +1,10 @@
+0 tid=1 rrmods v1.1.0 (studio) loaded pid=1 is_msg_thread=0
+0 tid=1 MODULE rrfx ON
+0 tid=1 MODULE colorfx ON
+0 tid=1 MODULE wave ON
+0 tid=1 MODULE menu ON
+0 tid=1 MODULE mixer OFF
+0 tid=1 MODULE stemprobe OFF
+1 tid=1 CORE_READY
+316 tid=1 SPLASH shown 384x172 at 208,96: RRMODS v1.1.0, 6 modules loaded, 0 refused
+2310 tid=3 MENU_KEY SHIFT + BACK held 1200 ms in the browser (own timer)
