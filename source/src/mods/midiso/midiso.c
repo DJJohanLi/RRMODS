@@ -6,7 +6,7 @@
  * Settings:  midiso = on             (default off; needs parameter = on, whose AUX hooks it uses;
  *                                     then the AUX knob is the mid isolator, not PARAMETER)
  *            midiso_style = teil3    teil3: TEILE TEIL3 B& spec (250 Hz / 3.14 kHz, 24 dB/oct, +12 dB)
- *                                    v10:   DJM-V10 range (-inf..+6 dB; 250 Hz / 2.5 kHz, 48 dB/oct ours)
+ *                                    v10:   DJM-V10 range (-inf..+6 dB; 200 Hz / 2.5 kHz, 48 dB/oct ours)
  *            midiso_low_hz, midiso_high_hz, midiso_boost_db (3..12), midiso_slope (24 / 48):
  *                                    override single values of the style
  *
@@ -127,7 +127,7 @@ static int midiso_init_mod(void)
       } }
     char st[16];
     if (rrm_cfg("midiso_style", st, sizeof st) && !strcmp(st, "v10")) {
-        g_style = "v10"; g_fhi = MIDISO_V10_HI_HZ; g_boost = MIDISO_V10_BOOST; g_lr8 = 1;
+        g_style = "v10"; g_flo = MIDISO_V10_LO_HZ; g_fhi = MIDISO_V10_HI_HZ; g_boost = MIDISO_V10_BOOST; g_lr8 = 1;
     } else if (rrm_cfg("midiso_style", st, sizeof st) && strcmp(st, "teil3"))
         logmsg("MIDISO midiso_style = %s unknown (teil3 / v10), using teil3", st);
     g_flo = cfg_hz("midiso_low_hz", g_flo, 40, 2000);

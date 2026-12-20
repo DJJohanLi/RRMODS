@@ -27,7 +27,7 @@
  *          filters = 24 dB/oct (LR4: two 2nd-order Butterworth), +12 dB boost, full cut.
  *          The default.
  *   v10    Pioneer DJM-V10 isolator range, -inf to +6 dB (modest boost, like its EQ). Its crossovers
- *          and slopes are not published: 250 Hz / 2.5 kHz and LR8 (48 dB/oct, a deeper kill)
+ *          and slopes are not published: low edge 200 Hz (the V10 bass band); 2.5 kHz and LR8 (48 dB/oct, a deeper kill)
  *          are our choice, not Pioneer's.
  * g follows its target per sample with a 10 ms ramp: fast enough to cut on the beat, no zipper
  * noise on a sweep.
@@ -46,7 +46,8 @@
 
 #define MIDISO_LO_HZ     250.0f     /* teil3 (default): 250 Hz / 3.14 kHz, LR4, +12 dB */
 #define MIDISO_HI_HZ     3140.0f
-#define MIDISO_V10_HI_HZ 2500.0f    /* v10: 250 Hz / 2.5 kHz, LR8, +6 dB               */
+#define MIDISO_V10_HI_HZ 2500.0f    /* v10: 200 Hz / 2.5 kHz, LR8, +6 dB               */
+#define MIDISO_V10_LO_HZ 200.0f     /* v10 low edge = the V10's documented 200 Hz bass band; high + slope ours */
 #define MIDISO_RAMP_MS   10.0f
 #define MIDISO_XFADE_MS  20.0f
 #define MIDISO_BOOST_DB  12.0f     /* teil3 */
