@@ -59,6 +59,7 @@ static fn_op g_op_orig;
 static void *volatile g_mgr;
 static volatile uint32_t g_blocks;
 static void (*volatile g_feed)(const float *music, int n);
+static void (*volatile g_inject)(float *music, int n);   /* riser: adds to the block before the Beat FX */
 
 static void h_op(void *mgr, float *music, int n, int b)
 {
@@ -74,10 +75,14 @@ static void h_op(void *mgr, float *music, int n, int b)
     }
     void (*f)(const float *, int) = g_feed;
     if (f && music && n > 0 && n <= 4096) f(music, n);
+    void (*inj)(float *, int) = g_inject;
+    if (inj && music && n > 0 && n <= 4096) inj(music, n);
     g_op_orig(mgr, music, n, b);
 }
 uint32_t rrm_bfx_block(void) { return g_op_orig ? g_blocks : 0; }
 void rrm_bfx_set_feed(void (*fn)(const float *music, int n)) { g_feed = fn; }
+void rrm_bfx_set_inject(void (*fn)(float *music, int n)) { g_inject = fn; }
+int rrm_bfx_op_hooked(void) { return g_op_orig != NULL; }
 
 /* The dry gain the manager will apply to the music after execute, per frame
  * of this block (left channel; both are equal). -1: manager not seen. */
