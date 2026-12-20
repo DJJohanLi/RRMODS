@@ -26,7 +26,7 @@
  *   teil3  TEILE TEIL3 B& (analog master isolator): crossovers 250 Hz and 3.14 kHz, 4-pole
  *          filters = 24 dB/oct (LR4: two 2nd-order Butterworth), +12 dB boost, full cut.
  *          The default.
- *   v10    Pioneer DJM-V10 master isolator range, -inf to +9 dB per its manual. Its crossovers
+ *   v10    Pioneer DJM-V10 isolator range, -inf to +6 dB (modest boost, like its EQ). Its crossovers
  *          and slopes are not published: 250 Hz / 2.5 kHz and LR8 (48 dB/oct, a deeper kill)
  *          are our choice, not Pioneer's.
  * g follows its target per sample with a 10 ms ramp: fast enough to cut on the beat, no zipper
@@ -46,11 +46,11 @@
 
 #define MIDISO_LO_HZ     250.0f     /* teil3 (default): 250 Hz / 3.14 kHz, LR4, +12 dB */
 #define MIDISO_HI_HZ     3140.0f
-#define MIDISO_V10_HI_HZ 2500.0f    /* v10: 250 Hz / 2.5 kHz, LR8, +9 dB               */
+#define MIDISO_V10_HI_HZ 2500.0f    /* v10: 250 Hz / 2.5 kHz, LR8, +6 dB               */
 #define MIDISO_RAMP_MS   10.0f
 #define MIDISO_XFADE_MS  20.0f
 #define MIDISO_BOOST_DB  12.0f     /* teil3 */
-#define MIDISO_V10_BOOST 9.0f
+#define MIDISO_V10_BOOST 6.0f
 #define MIDISO_QB2       0.70710678f /* LR4 = 2nd-order Butterworth (Q 0.7071) twice              */
 #define MIDISO_Q1        0.54119610f /* LR8 = 4th-order Butterworth (biquads Q 0.5412 and 1.3066) */
 #define MIDISO_Q2        1.30656296f /*       twice                                              */

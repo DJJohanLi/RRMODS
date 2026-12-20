@@ -6,13 +6,13 @@
  * Settings:  midiso = on             (default off; needs parameter = on, whose AUX hooks it uses;
  *                                     then the AUX knob is the mid isolator, not PARAMETER)
  *            midiso_style = teil3    teil3: TEILE TEIL3 B& spec (250 Hz / 3.14 kHz, 24 dB/oct, +12 dB)
- *                                    v10:   DJM-V10 range (-inf..+9 dB; 250 Hz / 2.5 kHz, 48 dB/oct ours)
+ *                                    v10:   DJM-V10 range (-inf..+6 dB; 250 Hz / 2.5 kHz, 48 dB/oct ours)
  *            midiso_low_hz, midiso_high_hz, midiso_boost_db (3..12), midiso_slope (24 / 48):
  *                                    override single values of the style
  *
  * With the AUX gain switch OFF, the AUX knob is a mid isolator for both decks at once, after
  * each deck's own EQ: centre = off (exactly stock), left = less mid down to a full kill, right
- * = up to the style's boost (+12 dB teil3, +9 dB v10). The channel EQ stays as it is (UTILITY EQ CURVE = EQ), so the channel MID knobs
+ * = up to the style's boost (+12 dB teil3, +6 dB v10). The channel EQ stays as it is (UTILITY EQ CURVE = EQ), so the channel MID knobs
  * keep working and the AUX knob acts on top of them, like a master isolator's MID: only the mid
  * band moves, the lows and highs stay. AUX on LINE or PORTABLE: the aux input works as stock and
  * the mid isolator is off. DSP and styles:
