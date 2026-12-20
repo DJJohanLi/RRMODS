@@ -111,7 +111,7 @@ static int midiso_mode(const char *mode, uint32_t *mi)
     MCHECK(g_sp_v[0] == 0.5f && g_sp_v[1] == 0.5f, "M8 PARAMETER still neutral after the knob moves");
     ILV(1.0f);
     double b1 = mi_tone(mi_obj[0], 1000, &t, 40, NULL);
-    MCHECK(fabs(b1 - (v10 ? 9.0 : 12.0)) < 0.9, v10 ? "M9 v10, knob full right: 1 kHz about +9 dB" : "M9 teil3, knob full right: 1 kHz about +12 dB");
+    MCHECK(fabs(b1 - (v10 ? 6.0 : 12.0)) < 0.9, v10 ? "M9 v10, knob full right: 1 kHz about +6 dB" : "M9 teil3, knob full right: 1 kHz about +12 dB");
     if (v10) MCHECK(k1 < -55, "M9b v10: the LR8 kill is deeper (1 kHz < -55 dB)");
     { double h60 = mi_tone(mi_obj[0], 60, &t, 30, NULL), h10 = mi_tone(mi_obj[0], 10000, &t, 30, NULL);
       MCHECK(fabs(h60) < 0.5 && fabs(h10) < 0.5, "M9c knob full right: 60 Hz and 10 kHz stay (within 0.5 dB): only the mids move"); }
@@ -133,7 +133,7 @@ static int midiso_mode(const char *mode, uint32_t *mi)
     usleep(1300000);
     MCHECK(system("test $(grep -c MIDISO_KNOB /dev/shm/rrmods/rrmods.log) -le 6") == 0, "M15 200 knob events: rate-limited knob lines");
     MCHECK(ILOG("MIDISO_FIRST Equalizer block: 256 frames"), "M16 first block logged");
-    if (v10) MCHECK(ILOG("style v10, split 250 / 2500 Hz, 48 dB/oct") && ILOG("right = +9 dB"), "M17 style v10 in the log");
+    if (v10) MCHECK(ILOG("style v10, split 250 / 2500 Hz, 48 dB/oct") && ILOG("right = +6 dB"), "M17 style v10 in the log");
     else MCHECK(ILOG("style teil3, split 250 / 3140 Hz, 24 dB/oct") && ILOG("right = +12 dB"), "M17 default style teil3 (TEIL3 B& spec) in the log");
     MCHECK(ILOG("CORE_READY"), "M4 core ready");
     system("grep -E 'MIDISO|PARAM_MODE' /dev/shm/rrmods/rrmods.log | head -20");

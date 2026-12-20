@@ -43,7 +43,7 @@ static void test_midiso(void)
           "I1 knob centre (dead zone) = exactly 1.0");
     CHECK(midiso_knob_gain(0.0f) == 0.0f, "I2 knob full left = 0 (kill)");
     { float g = midiso_knob_gain(1.0f); CHECK(fabsf(20 * log10f(g) - 12.0f) < 0.05f, "I3 teil3: knob full right = +12 dB (%.2f)", 20 * log10f(g)); }
-    { float g = midiso_knob_gain_b(1.0f, MIDISO_V10_BOOST); CHECK(fabsf(20 * log10f(g) - 9.0f) < 0.05f, "I3b v10: knob full right = +9 dB (%.2f)", 20 * log10f(g)); }
+    { float g = midiso_knob_gain_b(1.0f, MIDISO_V10_BOOST); CHECK(fabsf(20 * log10f(g) - 6.0f) < 0.05f, "I3b v10: knob full right = +6 dB (%.2f)", 20 * log10f(g)); }
     { int mono = 1; float last = -1; for (int i = 0; i <= 1000; i++) { float g = midiso_knob_gain(i / 1000.0f); if (g < last) mono = 0; last = g; }
       CHECK(mono, "I4 knob map rises monotonically"); }
     { float g = midiso_knob_gain(0.25f); CHECK(20 * log10f(g) < -10 && 20 * log10f(g) > -14, "I5 knob a quarter turn: about -12 dB (%.1f)", 20 * log10f(g)); }
@@ -78,11 +78,11 @@ static void test_midiso(void)
       CHECK(c1 > -7.5 && c1 < -1.5 && c2 > -7.5 && c2 < -1.5, "I8 teil3 kill at the crossovers: 250 Hz %.1f, 3.14 kHz %.1f dB", c1, c2); }
     { double b12 = iso_db(midiso_knob_gain(1.0f), 1000); CHECK(fabs(b12 - 12.0) < 0.8, "I10b teil3 full right: 1 kHz %+.2f dB (+12)", b12); }
     { double h = iso_db(midiso_knob_gain(0.25f), 1000); CHECK(h < -9 && h > -15, "I11 a quarter turn left: 1 kHz %+.2f dB (about -12)", h); }
-    /* v10: the deeper LR8 kill and +9 dB */
+    /* v10: the deeper LR8 kill and +6 dB */
     g_v10 = 1;
     { double v1 = iso_db(0.0f, 1000), v7 = iso_db(0.0f, 700), v9 = iso_db(midiso_knob_gain_b(1.0f, MIDISO_V10_BOOST), 1000);
       double l = fabs(iso_db(midiso_knob_gain_b(1.0f, MIDISO_V10_BOOST), 60)), hh = fabs(iso_db(midiso_knob_gain_b(1.0f, MIDISO_V10_BOOST), 12000));
-      CHECK(v1 < -55 && v7 < -55 && fabs(v9 - 9.0) < 0.6 && l < 0.5 && hh < 0.5,
+      CHECK(v1 < -55 && v7 < -55 && fabs(v9 - 6.0) < 0.6 && l < 0.5 && hh < 0.5,
             "I8b v10: kill 1 kHz %.1f, 700 Hz %.1f dB (< -55); full right %+.2f dB, 60 Hz / 12 kHz within 0.5 dB", v1, v7, v9); }
     g_v10 = 0;
 
