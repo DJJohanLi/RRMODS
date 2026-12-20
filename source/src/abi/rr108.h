@@ -803,4 +803,32 @@
 #define MX_SS_OK           0x138u
 #define MX_AS_FLAGS        0xc0u
 
+/* ---- midiso: the AUX knob as a mid isolator after the channel EQ (src/mods/midiso) ----
+ * MixerChannel::updateFilter 0x7920c calls the active EQ object (+168) through its vtable +8; on
+ * EQ CURVE = EQ that object is an Equalizer and the slot holds execute 0x9a458 (EQ_VT_EXEC above,
+ * CODE). The Equalizer's vptr is the slot - 8 = 0x3ceec8: the same layout as the TwoBandEqualizer
+ * (vptr 0x3d24b0, execute slot vptr + 8) and the Isolator (vptr 0x3cf770, volumeConvert at
+ * vptr + 0x2c) -- *unconfirmed* for the Equalizer: the module only counts objects with another
+ * vptr and passes them on untouched. The arguments are taken to be those of every other
+ * mixerengine execute the mods wrap (TwoBandEqualizer, Color FX, Beat FX): (this, const Float2 *in,
+ * Float2 *out, int frames), 44.1 kHz -- *unconfirmed* for the Equalizer; the module runs only
+ * when this, in and out are plausible pointers and 0 < frames <= 4096, and logs the first block.
+ * With EQ CURVE = ISOLATOR the Equalizer is not run, so the mid isolator does nothing. */
+#define EQ_VPTR            0x003ceec8u           /* EQ_VT_EXEC - 8: Equalizer vptr (*unconfirmed*)  */
+#define MIDISO_FS          44100.0f              /* mixer rate (EQ600_FS; the stock EQ tables are for it) */
+
+/* ---- riser: a noise wash on the MIC LEVEL knob, into the master (src/mods/riser) ----
+ * MIC LEVEL: ui::MicInnards vtable slot MIC_SLOT_TRIM (onEv_Trim, value as float bits 0..1, the
+ * same handler signature as onEv_EqHi / onEv_EqLow, CODE for those three); that this slot is the
+ * LEVEL knob is *unconfirmed* (the RR's mic block has LEVEL, EQ HI, EQ LOW). The mic's status:
+ * DJIF_GETVALID(dj, DJ_CH_MIC) 0 = OFF (CODE). The sound goes in through the Beat FX block hook
+ * (OP_ADDR): operateBeatEffect runs once per block on the buffer of the channel the Beat FX is
+ * set to (CODE, see "Beat FX channel" above). The riser adds to it only while that is the master.
+ * Which select value the panel's MASTER position sends: one of 0 / 1 / 5 (CODE: the handler
+ * accepts only these); 0 and 1 are most likely CH1 and CH2, so MASTER = 5 -- *unconfirmed*,
+ * `riser_sel` in RRMODS.txt overrides it, and the module logs every select it sees. Whether that
+ * buffer is before or after the master level: *unconfirmed* (the riser has its own ceiling). */
+#define RISER_SEL_MASTER   5                     /* *unconfirmed*, see above                        */
+#define RISER_FS           44100.0f
+
 #endif
