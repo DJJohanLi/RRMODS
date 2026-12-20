@@ -17,6 +17,14 @@ float rrm_param_amount(void);
 /* Knob value 0..1 and switch value as the stock handler last saw them (-1 unknown). */
 int   rrm_param_info(float *knob, int *sw, int *att, int *active);
 
+/* midiso (src/mods/midiso): rrm_param_set_midiso(1) once that module has installed makes the
+ * knob the mid isolator and PARAMETER neutral. rrm_param_midiso: 1 in that mode.
+ * rrm_param_listen: fn runs after every knob or switch change, on the thread of the stock
+ * handler (it must only store values). */
+int   rrm_param_midiso(void);
+void  rrm_param_set_midiso(int on);
+void  rrm_param_listen(void (*fn)(void));
+
 /* The knob's raw value (0..1) -> signed amount, with a centre dead zone. */
 static inline float rrm_param_map(float v)
 {
