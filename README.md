@@ -196,7 +196,7 @@ Two styles (`midiso_style`):
 | Style | After | Split | Slope | Boost |
 |---|---|---|---|---|
 | `teil3` (default) | TEILE TEIL3 B& (published spec) | 250 Hz / 3.14 kHz | 24 dB/oct | +12 dB |
-| `v10` | DJM-V10 master isolator range (-inf to +6 dB) | 250 Hz / 2.5 kHz (ours) | 48 dB/oct (ours) | +6 dB |
+| `v10` | DJM-V10 master isolator range (-inf to +6 dB) | 200 Hz / 2.5 kHz (ours) | 48 dB/oct (ours) | +6 dB |
 
 Pioneer doesn't publish the V10's crossovers or slopes, so `v10` matches its range, not its
 filters. Single values can be changed: `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`
