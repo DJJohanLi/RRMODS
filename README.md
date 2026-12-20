@@ -24,6 +24,8 @@ along with a lot more.
 | **12 new Color FX** in **4 banks** | Hold a Color FX button for 1 s to switch banks |
 | **PARAMETER knob** for Color FX | The AUX knob, with the AUX gain switch OFF |
 | **FX EQ**: EQ only the effects | The mic EQ HI / LOW knobs, with the MIC switch OFF |
+| **Mid isolator** (new, experimental): kill or boost the mids of both decks | The AUX knob, with the AUX gain switch OFF (`midiso = on`) |
+| **Noise riser** (new, experimental): white noise with its own hall, into the master | MIC LEVEL, with MIC OFF and Beat FX on MASTER (`riser = on`) |
 | **Slip mode** | SHIFT + MEMORY |
 | **Reverse and slip reverse** | SHIFT + DELETE |
 | **Vinyl brake and spin-up** | SHIFT + AUX knob, per deck |
@@ -173,6 +175,55 @@ With the **MIC switch OFF**, the mic's **EQ HI** and **EQ LOW** knobs shape only
 the effects, Beat FX and Color FX: fully left −26 dB, centre 0 dB, fully right +6 dB. Take the
 lows out of an echo tail while the track plays on untouched. Switch the MIC on (or TALKOVER) and
 the knobs belong to the mic again. The Color FX FILTER is left alone (it is an EQ itself).
+
+### Mid isolator on the AUX knob (experimental)
+
+With `parameter = on` and `midiso = on`, the AUX knob (AUX gain switch OFF) becomes a **mid
+isolator for both decks at once**, after each deck's own EQ, like the MID knob of a master
+isolator. It is a true 3-band isolator (a 3-way Linkwitz-Riley crossover, like analog
+isolators): only the mid band moves, the lows and highs stay where they are. The channel EQ stays
+in its normal mode (UTILITY **EQ CURVE = EQ**), so the channel MID knobs keep working and AUX acts
+on top of them.
+
+| AUX knob | Mids of both decks |
+|---|---|
+| Centre | Flat (like an isolator at 12 o'clock). With the AUX switch not on OFF, exactly stock |
+| Left | Down, -12 dB half way to the left, a full kill at full left |
+| Right | Boost, up to the style's maximum |
+
+Two styles (`midiso_style`):
+
+| Style | After | Split | Slope | Boost |
+|---|---|---|---|---|
+| `teil3` (default) | TEILE TEIL3 B& (published spec) | 250 Hz / 3.14 kHz | 24 dB/oct | +12 dB |
+| `v10` | DJM-V10 master isolator range (-inf to +9 dB) | 250 Hz / 2.5 kHz (ours) | 48 dB/oct (ours) | +9 dB |
+
+Pioneer doesn't publish the V10's crossovers or slopes, so `v10` matches its range, not its
+filters. Single values can be changed: `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`
+(3–12), `midiso_slope` (24 / 48). The lows and highs are never touched, and the mids follow
+the knob with a 10 ms ramp. After loading and after each switch to OFF, the knob does nothing
+until it has been in the centre once. In this mode AUX is not PARAMETER. The mid isolator works
+with EQ CURVE = EQ only. **A boost on a loud track can clip the master: lower TRIM first.**
+
+### Noise riser on MIC LEVEL (experimental)
+
+With `riser = on`, the MIC switch OFF and the Beat FX channel switch on **MASTER**, the **MIC
+LEVEL** knob sets the volume of a white-noise wash with its own hall, into the master. It needs no
+track and no fader. The colour and the hall never change: the noise has no bass and no low mids
+(a 1 kHz low-cut at 24 dB/oct, `riser_hz`) and is heard mostly through the hall, which is
+always at its longest and brightest, dense (input diffusers), wide (each side its own noise and
+hall) and with air on top (+5 dB above 6 kHz). The knob is only the volume, like a fader.
+Turning it back down stops the noise, and the hall rings out (about 5 s). The hall is on the
+noise only, never on your music.
+
+- Turn MIC LEVEL to zero once after loading (and after each MIC OFF) before it plays.
+- MIC ON, TALKOVER or the Beat FX switch off MASTER: the riser stops at once.
+- `riser_db` sets its peak ceiling (default -6 dBFS); while it sounds, the sum is softened above
+  -0.4 dBFS instead of clipping. `riser_hz` (300–16000, default 1000) sets the low-cut: higher for
+  a thinner, hissier wash.
+- With Beat FX ON, the wash goes through the Beat FX too.
+- `riser_sel` is the Beat FX select of the MASTER position (default 5). If the riser doesn't play
+  on MASTER, check the `RISER_STATE` lines in the log.
 
 ### Slip mode, reverse and vinyl brake
 
@@ -332,6 +383,8 @@ on. The most useful lines:
 | `beatx` | `on` / `off` / `backspin` / `revroll` |
 | `parameter` | `on` / `off`: AUX knob as PARAMETER |
 | `fxeq` | `on` / `off`; `fxeq_low_hz` (40–2000, default 250) and `fxeq_high_hz` (500–16000, default 2500) |
+| `midiso` | `on` / `off`: AUX knob as the mid isolator (needs `parameter = on`); `midiso_style` (`teil3` / `v10`), `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`, `midiso_slope` |
+| `riser` | `on` / `off`: MIC LEVEL as the noise riser volume; `riser_db` (-30 to -1, default -6), `riser_hz` (300–16000, default 1000), `riser_sel` (default 5) |
 | `slip` | `on` / `off`: the SHIFT slip controls and Deck settings |
 | `slipkeep` | `on` / `off`: SLIP after load |
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |
