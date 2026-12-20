@@ -39,7 +39,7 @@ parameter = on
 # left = less mid down to a full kill, right = boost. It replaces PARAMETER.
 # After loading or switching to OFF, turn the knob to the centre once before it acts.
 # midiso_style: teil3 = after TEILE's TEIL3 B& spec (250 Hz / 3.14 kHz, 24 dB/oct, +12 dB),
-#               v10 = the DJM-V10 isolator range (+9 dB; 250 Hz / 2.5 kHz and 48 dB/oct are ours).
+#               v10 = the DJM-V10 isolator range (+6 dB; 250 Hz / 2.5 kHz and 48 dB/oct are ours).
 # Single values: midiso_low_hz, midiso_high_hz, midiso_boost_db (3-12), midiso_slope (24 / 48).
 # A boost on a loud track can clip the master: lower TRIM first.
 # on / off
