@@ -133,7 +133,7 @@ static int midiso_mode(const char *mode, uint32_t *mi)
     usleep(1300000);
     MCHECK(system("test $(grep -c MIDISO_KNOB /dev/shm/rrmods/rrmods.log) -le 6") == 0, "M15 200 knob events: rate-limited knob lines");
     MCHECK(ILOG("MIDISO_FIRST Equalizer block: 256 frames"), "M16 first block logged");
-    if (v10) MCHECK(ILOG("style v10, split 250 / 2500 Hz, 48 dB/oct") && ILOG("right = +6 dB"), "M17 style v10 in the log");
+    if (v10) MCHECK(ILOG("style v10, split 200 / 2500 Hz, 48 dB/oct") && ILOG("right = +6 dB"), "M17 style v10 in the log");
     else MCHECK(ILOG("style teil3, split 250 / 3140 Hz, 24 dB/oct") && ILOG("right = +12 dB"), "M17 default style teil3 (TEIL3 B& spec) in the log");
     MCHECK(ILOG("CORE_READY"), "M4 core ready");
     system("grep -E 'MIDISO|PARAM_MODE' /dev/shm/rrmods/rrmods.log | head -20");

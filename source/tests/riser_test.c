@@ -24,7 +24,7 @@ static int g_v10;                                     /* 1: measure the v10 styl
 static double iso_db(float g, double f)
 {
     static float buf[2 * BLK];
-    midiso_t x; midiso_init_ex(&x, FS, MIDISO_LO_HZ, g_v10 ? MIDISO_V10_HI_HZ : MIDISO_HI_HZ, g_v10);
+    midiso_t x; midiso_init_ex(&x, FS, g_v10 ? MIDISO_V10_LO_HZ : MIDISO_LO_HZ, g_v10 ? MIDISO_V10_HI_HZ : MIDISO_HI_HZ, g_v10);
     midiso_set(&x, g); x.g = g; midiso_engage(&x, 1);  /* no ramp */
     double ei = 0, eo = 0; long t = 0;
     for (int b = 0; b < 200; b++) {
