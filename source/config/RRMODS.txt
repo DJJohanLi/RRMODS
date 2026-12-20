@@ -34,9 +34,31 @@ colorfx_bank4 = tremolo dubecho, zip pitch, classicsweep noise, vowel filter
 # Centre = stock sound. LINE / PORTABLE = aux works as stock. on / off
 parameter = on
 
+# MID ISOLATOR (needs parameter = on): with the AUX gain switch OFF, the AUX knob is a mid
+# isolator on both decks, after the channel EQ (UTILITY EQ CURVE = EQ): centre = off,
+# left = less mid down to a full kill, right = boost. It replaces PARAMETER.
+# After loading or switching to OFF, turn the knob to the centre once before it acts.
+# midiso_style: teil3 = after TEILE's TEIL3 B& spec (250 Hz / 3.14 kHz, 24 dB/oct, +12 dB),
+#               v10 = the DJM-V10 isolator range (+9 dB; 250 Hz / 2.5 kHz and 48 dB/oct are ours).
+# Single values: midiso_low_hz, midiso_high_hz, midiso_boost_db (3-12), midiso_slope (24 / 48).
+# A boost on a loud track can clip the master: lower TRIM first.
+# on / off
+midiso = off
+midiso_style = teil3
+
 # FX EQ: with the MIC switch OFF, the mic EQ HI / LOW knobs EQ only the effects
 # (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
 fxeq = on
+
+# RISER: with the MIC switch OFF and the Beat FX channel switch on MASTER, the MIC LEVEL knob
+# sets the volume of a white-noise wash with its own hall, into the master (no track or fader
+# needed). Colour and hall stay fixed: no bass (low-cut riser_hz), a dense, wide, bright hall
+# with air on top; knob back down = the hall rings out. Turn MIC LEVEL to zero once first.
+# riser_db = its peak ceiling (-30 to -1, default -6); riser_hz = the low-cut (300-16000,
+# default 1000; higher = a thinner, hissier wash). riser_sel = the Beat FX select of the MASTER position
+# (default 5, check RISER_STATE in the log).
+# on / off
+riser = off
 
 # --- Decks -----------------------------------------------------------------
 # SHIFT + MEMORY = SLIP, SHIFT + DELETE = REV (hold with SLIP on),
