@@ -23,8 +23,8 @@ done
 CC=arm-linux-gnueabi-gcc
 ARM_SYSROOT=${ARM_SYSROOT:-/usr/arm-linux-gnueabi}
 B=build
-VER=$(sed -n 's/^#define RRM_VERSION  *"\(.*\)"/\1/p' src/core/rrm.h)
-BUILD=$(sed -n 's/^#define RRM_BUILD  *"\(.*\)".*/\1/p' src/core/rrm.h)
+VER=$(sed -n 's/^#define RRM_VERSION  *"\([^"]*\)"/\1/p' src/core/rrm.h)
+BUILD=$(sed -n 's/^#define RRM_BUILD  *"\([^"]*\)".*/\1/p' src/core/rrm.h)
 LIB=rrmods_$BUILD.so
 SRCS="src/core/rrm_core.c src/core/rrm_cpu.c src/core/rrm_leds.c src/core/rrm_hook.c src/core/rrm_bfx.c src/core/modules.c src/platform/peek.c src/platform/display.c src/platform/decks.c src/platform/media.c src/mods/rrfx/rrfx.c src/mods/colorfx/colorfx.c src/mods/ledtest/ledtest.c src/mods/observe/observe.c src/mods/menu/menu.c src/mods/fxtime/fxtime.c src/mods/jump/jump.c src/mods/wave/wave.c src/mods/screen/screen.c src/mods/prof/prof.c src/mods/pmwatch/pmwatch.c src/mods/fxeq/fxeq.c src/mods/param/param.c src/mods/mixer/mixer.c src/mods/mixer/eq600.c src/mods/keys/keys.c src/mods/beatx/beatx.c src/mods/flac/flac.c src/mods/browse/browse.c src/mods/browse/probe.c src/mods/browse/browser.c src/mods/slip/slip.c src/mods/stems/stemprobe.c src/mods/stems/stembank.c src/mods/stems/stemcache.c src/mods/stems/stemmix.c src/mods/stems/stemsrc.c src/mods/stems/stemsync.c src/mods/stems/stemctl.c src/mods/stems/stems.c third_party/dr_libs/dr_flac_impl.c"
 # XZ Mods files: pristine copies + our patches, prepared into build/xz (tools/xz_sync.sh)
