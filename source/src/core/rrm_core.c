@@ -132,12 +132,20 @@ int rrm_patch_all(const rrm_patch *p, int n)
             return -1;
         }
     }
-    int bad = 0;
     for (int i = 0; i < n; i++) {
-        if (patch_slot(p[i].slot, p[i].expect, p[i].fn) != 0) bad = 1;
-        else if (p[i].slot == MX_SLOT_AEC) g_keys_on = 1;
+        if (patch_slot(p[i].slot, p[i].expect, p[i].fn) == 0) continue;
+        int stuck = 0;                            /* this one could not be written: put the earlier ones back */
+        for (int k = i - 1; k >= 0; k--)
+            if (patch_slot(p[k].slot, (uint32_t)(uintptr_t)p[k].fn, (void *)(uintptr_t)p[k].expect) != 0) {
+                stuck++;
+                if (p[k].slot == MX_SLOT_AEC) g_keys_on = 1;   /* still ours */
+            }
+        rrm_log("PATCH_GROUP_UNDONE %s slot=0x%x could not be written: %d slots put back to stock, %d could not be",
+                p[i].what, p[i].slot, i - stuck, stuck);
+        return stuck ? -2 : -1;
     }
-    return bad ? -2 : 0;
+    for (int i = 0; i < n; i++) if (p[i].slot == MX_SLOT_AEC) g_keys_on = 1;
+    return 0;
 }
 
 /* ---------------------------------- keys --------------------------------- */
@@ -146,7 +154,12 @@ static rrm_key_fn g_keyfn[RRM_MAXKEYFN];
 static int g_nkeyfn;
 static volatile int g_debug;
 
-void rrm_key_subscribe(rrm_key_fn fn) { if (g_nkeyfn < RRM_MAXKEYFN) g_keyfn[g_nkeyfn++] = fn; }
+/* the hook may be live already: the key thread must not see the count before the handler */
+void rrm_key_subscribe(rrm_key_fn fn)
+{
+    int n = __atomic_load_n(&g_nkeyfn, __ATOMIC_ACQUIRE);
+    if (n < RRM_MAXKEYFN) { g_keyfn[n] = fn; __atomic_store_n(&g_nkeyfn, n + 1, __ATOMIC_RELEASE); }
+}
 
 /* DEBUG ONLY (debug = on): record every unhandled mixer key. Rate-limited per
  * (id, action): a repeat within 250 ms is not logged. Never changes the event. */
@@ -172,7 +185,8 @@ static int h_aec(void *mixer, const void *key, int *x)
     const uint8_t *b = (const uint8_t *)key;
     unsigned id = *(const uint16_t *)(b + 8);
     int handled = 0;
-    for (int i = 0; i < g_nkeyfn && !handled; i++) r = g_keyfn[i](mixer, id, b, r, &handled);
+    int n = __atomic_load_n(&g_nkeyfn, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n && !handled; i++) r = g_keyfn[i](mixer, id, b, r, &handled);
     if (!handled && g_debug) keylog((uint16_t)id, b, r);
     return r;
 }
@@ -196,7 +210,11 @@ static rrm_onkey_fn g_onkeyfn[RRM_MAXONKEY];
 static int g_nonkeyfn, g_onkey_on;
 typedef int (*fn_onkey)(void *km, void *key);
 
-void rrm_onkey_subscribe(rrm_onkey_fn fn) { if (g_nonkeyfn < RRM_MAXONKEY) g_onkeyfn[g_nonkeyfn++] = fn; }
+void rrm_onkey_subscribe(rrm_onkey_fn fn)
+{
+    int n = __atomic_load_n(&g_nonkeyfn, __ATOMIC_ACQUIRE);
+    if (n < RRM_MAXONKEY) { g_onkeyfn[n] = fn; __atomic_store_n(&g_nonkeyfn, n + 1, __ATOMIC_RELEASE); }
+}
 
 /* Kept keys still count as activity. The player's power manager is
  * one of the key manager's listeners: on each key it restarts the auto-standby
@@ -242,7 +260,8 @@ static int h_onkey(void *km, void *key)
     if (key) {
         const uint8_t *b = (const uint8_t *)key;
         unsigned id = *(const uint16_t *)(b + 8), ch = b[10], op = b[11] & 0x0f;
-        for (int i = 0; i < g_nonkeyfn; i++) hold |= g_onkeyfn[i](id, ch, op, b);
+        int n = __atomic_load_n(&g_nonkeyfn, __ATOMIC_ACQUIRE);
+        for (int i = 0; i < n; i++) hold |= g_onkeyfn[i](id, ch, op, b);
     }
     /* Held back: the player never sees the key. Stock onKey is void (r0 is
      * left as 'this' on its early exits), so hand back the same. */
