@@ -49,6 +49,9 @@ static int riser_mode(const char *mode)
     typedef int (*micf)(void *, uint32_t);
     #define RLOG(t) (system("grep -q '" t "' /dev/shm/rrmods/rrmods.log") == 0)
     #define RKNOB(v) do { float f_ = (v); uint32_t u_; memcpy(&u_, &f_, 4); ((micf)(uintptr_t)W32(0x477960))(0, u_); } while (0)
+    /* the MIC LEVEL via the MicChannel TRIM field (+192), the way the pot's ADC drives it -- with
+     * no onEv_Trim event, as on the unit. vec[2] is the MicChannel (CV[2] = MICCH_VPTR). */
+    #define RCHAN(v) do { float f_ = (v); void *me_ = *(void **)(uintptr_t)0x10d6500; void **vec_ = *(void ***)me_; *(volatile float *)((char *)vec_[2] + 192) = f_; } while (0)
     map_page(0x4d000);
     stub(0x4d144, s_rs_getvalid);
     stub(0x4a698, s_rs_getsel); W32(0x4a698 + 8) = 0xe5940000u; W32(0x4a698 + 12) = 0xe3500000u;
@@ -126,6 +129,16 @@ static int riser_mode(const char *mode)
     for (int i = 0; i < 200; i++) { RKNOB(0.003f * i); usleep(3000); }
     usleep(1300000);
     MCHECK(system("test $(grep -c RISER_KNOB /dev/shm/rrmods/rrmods.log) -le 8") == 0, "S15 200 knob events: rate-limited knob lines");
+    /* S16 the device path: the MIC LEVEL read from the MicChannel TRIM field alone, with NO
+     * onEv_Trim event (on the unit the pot updates +192 but onEv_Trim never fires for it). */
+    rs_mic = 1; usleep(400000);                                     /* MIC ON: disarm */
+    rs_mic = 0; usleep(400000);                                     /* MIC OFF: must re-arm from zero */
+    RCHAN(0.7f); usleep(400000);                                    /* pot up (a move, not zero): not armed yet */
+    RCHAN(0.0f); usleep(400000);                                    /* pot to zero: the pickup arms, no onEv_Trim */
+    RCHAN(0.85f); usleep(400000);                                   /* pot up: let the poll pick it up */
+    r = rs_run(200, &ex, &pk);
+    MCHECK(!ex && r > -24, "S16 MIC LEVEL via the MicChannel field alone (no onEv_Trim) drives the wash");
+    RCHAN(0.0f); rs_run(10, NULL, NULL);
     MCHECK(RLOG("CORE_READY"), "M4 core ready");
     system("grep -E 'RISER' /dev/shm/rrmods/rrmods.log | head -30");
     printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
