@@ -142,7 +142,9 @@
 /* ---- colorfx: mixer channels and SoundColorFx ---- */
 #define A_ME_SINGLETON     0x010d6500u           /* mixerengine::MixerEngine::_singletonInstance */
 #define MIXCH_VPTR         0x003c9410u           /* vtable for mixerengine::MixerChannel (+8)    */
-#define MICCH_VPTR         0x003c9348u           /* MicChannel (logged, never touched)           */
+#define MICCH_VPTR         0x003c9348u           /* MicChannel. riser reads its TRIM at +192 as the
+                                                  * MIC LEVEL (the ADC value); *unconfirmed* that
+                                                  * +192 is the physical LEVEL pot -- see src/mods/riser */
 #define AUXCH_VPTR         0x003c5978u           /* AuxChannel                                   */
 #define USBCH_VPTR         0x003c9500u           /* UsbChannel                                   */
 #define CFX_VPTR_OFF       0x003d2ff8u           /* stock SoundColorFx vtables + 8, slot order:  */
