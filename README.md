@@ -224,6 +224,9 @@ noise only, never on your music.
 - With Beat FX ON, the wash goes through the Beat FX too.
 - `riser_sel` is the Beat FX select of the MASTER position (default 5). If the riser doesn't play
   on MASTER, check the `RISER_STATE` lines in the log.
+- The MIC LEVEL is read straight from the MicChannel's level field, so it works with the MIC switch
+  OFF. `riser_knob = hook` uses the old `onEv_Trim` event instead; `riser_debug = on` logs the field
+  (`RISER_DBG`). The exact field is still *unconfirmed* on hardware.
 
 ### Slip mode, reverse and vinyl brake
 
