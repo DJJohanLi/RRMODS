@@ -55,7 +55,38 @@ static volatile int jf_play2 = 1;
 static volatile int jf_play = 1, jf_loop, jf_rsv, jf_bj_calls, jf_bj_n, jf_bj_ret = 1, jf_bj_reserve;
 static volatile int jf_noland;
 static volatile long jf_jsum, jf_pend_n[2];                /* replay: the sum of landed jumps; the waiting jump's size */
-static long jf_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000L + t.tv_nsec / 1000000; }
+/* The timing harness advances simulated player time explicitly. Slow samples still take
+ * 2 ms on that clock, but QEMU scheduling and log searches cannot change the result. */
+static void (*jf_clock)(long);
+static void (*jf_step)(int);
+static long jf_time = 1000000, jf_sample = 1000020, jf_poll = 1000250;
+static long jf_ms(void)
+{
+    if (jf_clock) return jf_time;
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000L + t.tv_nsec / 1000000;
+}
+static void jf_advance(long ms) { jf_time = ms; jf_clock(ms); }
+static void jf_wait(unsigned us)
+{
+    if (!jf_clock) { usleep(us); return; }
+    long end = jf_time + (us + 999) / 1000;
+    while (jf_sample <= end || jf_poll <= end) {
+        int poll = jf_poll <= jf_sample;
+        long at = poll ? jf_poll : jf_sample;
+        if (at > jf_time) jf_advance(at);
+        jf_step(poll);
+        if (poll) jf_poll += 250;
+        else jf_sample = jf_time + 20;
+    }
+    if (end > jf_time) jf_advance(end);
+}
+static double jf_block_time(void)
+{
+    if (jf_clock) return (double)(jf_time % 100000000);
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)(ts.tv_sec % 100000) * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
 static long jf_now_pos(int c)
 {
     long now = jf_ms();
@@ -84,8 +115,7 @@ static long f_getpos(void *pe, int ch)
     if (ch != 0 && ch != 1) return 0;
     long p = jf_now_pos(ch);
     if (!jf_noise) return p;
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-    double tms = (double)(ts.tv_sec % 100000) * 1000.0 + (double)ts.tv_nsec / 1e6, T = (double)jf_block / 44.1;
+    double tms = jf_block_time(), T = (double)jf_block / 44.1;
     double age = tms - T * (double)(long)(tms / T);         /* ms since the block began */
     int play = ch ? jf_play2 : jf_play;
     long now = jf_ms(), from = jf_hold[ch] > jf_t0[ch] ? jf_hold[ch] : jf_t0[ch], since = now - from;
@@ -95,7 +125,7 @@ static long f_getpos(void *pe, int ch)
     jf_nseed = jf_nseed * 1103515245u + 12345u;
     unsigned r = (jf_nseed >> 8) % 1000;
     if (now >= jf_lh_until[ch] && r < (unsigned)jf_late) { jf_lh_until[ch] = now + 3 + (long)((jf_nseed >> 20) % 10); jf_lh_pos[ch] = q; }
-    else if (r >= 1000u - (unsigned)jf_slow) usleep(2000);
+    else if (r >= 1000u - (unsigned)jf_slow) { if (jf_clock) jf_advance(jf_time + 2); else usleep(2000); }
     if (now < jf_lh_until[ch] && q > jf_lh_pos[ch]) q = jf_lh_pos[ch];
     if (q < jf_nlast[ch]) q = jf_nlast[ch];                  /* the engine's position never goes back by itself */
     jf_nlast[ch] = q;
@@ -116,8 +146,7 @@ static void f_setpos(void *pl, long pos, int flag)
     int c = jf_ch(pl);
     jf_set_calls++; jf_set_pos = pos; jf_set_flag = flag & 0xff; jf_set_ch = c;
     if (jf_noise) {                                        /* the noisy deck: the move counts from the block GETPOS showed (its age added) */
-        struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-        double tms = (double)(ts.tv_sec % 100000) * 1000.0 + (double)ts.tv_nsec / 1e6, T = (double)jf_block / 44.1;
+        double tms = jf_block_time(), T = (double)jf_block / 44.1;
         pos += (long)((c ? jf_rate2 : jf_rate) * (tms - T * (double)(long)(tms / T)) + 0.5);
     }
     if (jf_tr_t0 && c == 0 && jf_tr_n < 400) {
@@ -241,9 +270,20 @@ static int jump_mode(const char *mode)
 
     int direct = !strcmp(mode, "jump_far_direct");
     jf_setup(!strcmp(mode, "jump_far_refused"), direct);
-    SETCFG("rrfx = on\njump = on\n");
-    if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
-    usleep(600000);
+    /* jump: the device library, every check but the page 4 timing (F); jump_remember on for J19-J22.
+     * jump_far_direct: the device library with jump_remember = off: J23 instead.
+     * jump_timing, jump_replay*: the test-only library on one simulated clock (F checks, replays). */
+    int remember = !direct;
+    SETCFG(remember ? "rrfx = on\njump = on\njump_remember = on\n" : "rrfx = on\njump = on\njump_remember = off\n");
+    int timing = !getenv("JF_REALTIME") && (!strcmp(mode, "jump_timing") || !strncmp(mode, "jump_replay", 11));
+    void *lib = dlopen(timing ? "./rrmods_jump_bench.so" : "./" RRM_LIB, RTLD_NOW);
+    if (!lib) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
+    if (timing) {
+        jf_clock = dlsym(lib, "rrm_jump_bench_time");
+        jf_step = dlsym(lib, "rrm_jump_bench_step");
+        if (!jf_clock || !jf_step) { puts("Missing timing test hooks"); return 2; }
+    }
+    jf_wait(600000);
 
     if (!strcmp(mode, "jump_far_refused")) {
         MCHECK(JLOG("JUMP page 4 refused: Player::setPlayingPosition not stock \\(0xe92d40f8 0xe1a04001\\)") && JLOG("page 4 \\(-64 / \\+64 / -128 / \\+128, off\\)"),
@@ -277,14 +317,14 @@ static int jump_mode(const char *mode)
         jf_grid = 0; jf_len = 3600L * 44100; jf_rate = 44.1; jf_play = 1; jf_bj_reserve = 2;
         jf_rate2 = v == 3 ? 44.1 * 1.003 : 44.1;
         jf_put(1, 600L * 44100, 0);                        /* d39b: deck 2 plays (the phase reference) */
-        long t0 = jf_ms(); jf_pos_set(0, 1800L * 44100); jf_jsum = 0; jf_tr_p0 = 1800L * 44100; jf_tr_t0 = t0; usleep(800000);
+        long t0 = jf_ms(); jf_pos_set(0, 1800L * 44100); jf_jsum = 0; jf_tr_p0 = 1800L * 44100; jf_tr_t0 = t0; jf_wait(800000);
         long rel0 = jf_rel(), tr0 = jf_ms(), u0 = jf_now_pos(0) - jf_jsum - jf_now_pos(1);   /* u: deck 1 less its jumps, less deck 2: unwrapped */
         unsigned seed = 38;
         int np = v == 1 ? (int)(sizeof D38_PRESSES / sizeof *D38_PRESSES) : (int)(sizeof D39B_PRESSES / sizeof *D39B_PRESSES), quick = 0, nol = 0;
         JMARK();
         for (int i = 0; i < np; i++) {
             int dt = v == 1 ? D38_PRESSES[i].dt : D39B_PRESSES[i].dt, n = v == 1 ? D38_PRESSES[i].n : D39B_PRESSES[i].n;
-            if (dt) usleep((unsigned)dt * 1000u);
+            if (dt) jf_wait((unsigned)dt * 1000u);
             if (dt < 500 && i) quick++;
             seed = seed * 1103515245u + 12345u;
             jf_stall_ms = v == 1 ? 40 + (long)((seed >> 16) % 41) : D39B_PRESSES[i].stall;   /* d38 run 1: 40-80 ms; d39b: as logged */
@@ -294,7 +334,7 @@ static int jump_mode(const char *mode)
             JPRESS(id, 1);
         }
         jf_noland = 0;
-        usleep(2500000);
+        jf_wait(2500000);
         long ideal = 1800L * 44100 + (long)(44.1 * (double)(jf_ms() - t0)) + jf_jsum, off = jf_now_pos(0) - ideal;
         long reld = jf_reldiff(rel0, jf_rel()), ud = jf_now_pos(0) - jf_jsum - jf_now_pos(1) - u0;
         double drift = (44.1 - jf_rate2) * (double)(jf_ms() - tr0);   /* deck 1's natural drift to deck 2 over the replay (samples) */
@@ -386,7 +426,7 @@ static int jump_mode(const char *mode)
       long d64 = jf_want(60L * 44100 + 1234, 64) - (60L * 44100 + 1234);
       MCHECK(d64 > 64 * 18899 && d64 < 64 * 18901 + 1, "J9b2 +64 at 140 BPM = 64 x 18900 samples (+- the grid's ms)"); }
     MCHECK(JLOG("JUMP_FAR deck 1 \\+128 beats: 2647234 -> [0-9]+ \\(\\+54\\.[0-9]+ s, grid\\), now [0-9]+; play 0 loop 0 slip 0"), "J9b3 each far jump logged: before, target, after, flags");
-    usleep(900000);
+    jf_wait(900000);
     MCHECK(JLOG("JUMP_FAR deck 1 \\+128 after [0-9]+ ms: position [0-9]+ = target \\+0 samples"), "J9b4 the follow-up line about 0.5 s later (poll thread)");
     { int sc = jf_set_calls; jf_pos_set(0, 130L * 44100); JPRESS(0x411a, 1);
       MCHECK(jf_set_calls == sc && JLOG("JUMP_FAR deck 1 \\+128 beats: not jumped \\(past the track.s end \\(grid\\)\\)"), "J9b5 +128 past the grid's end: refused, nothing moved");
@@ -400,7 +440,7 @@ static int jump_mode(const char *mode)
       MCHECK(jf_set_calls == sc + 1 && JLOG("not jumped \\(engine player check failed\\)"), "J9b9 no engine Player: refused");
       jf_vec[0] = (uint32_t)(uintptr_t)jf_pl[0]; }
     jf_play = 1;
-    } else {                                                  /* d38: the stock path */
+    } else if (!strcmp(mode, "jump_timing")) {               /* d38: the stock path (the page 4 timing checks) */
     MCHECK(JLOG("page 4 \\(-64 / \\+64 / -128 / \\+128, stock path\\).*jump_phase on"), "F1 page 4 through stock playBeatJump (all its words stock), jump_phase on by default");
     jf_play = 0; jf_stall_ms = 0;
     { static const int W4[4] = { -64, 64, -128, 128 }; int ok4 = 1, c4 = jb_calls;
@@ -427,70 +467,70 @@ static int jump_mode(const char *mode)
     printf("follower checks: position noise %s (block %d samples, late %d / 1000, slow %d / 1000)\n", jf_noise ? "on" : "off", jf_block, jf_late, jf_slow);
     jf_play = 1; jf_rate = 44.1; jf_stall_ms = 60;
     jf_put(1, 30L * 44100, 0);                             /* d39b: deck 2 plays steadily at 44.1 (the reference) */
-    long t = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-    { int sc = jf_set_calls; JMARK(); JPRESS(0x4118, 1); usleep(2200000);
+    long t = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+    { int sc = jf_set_calls; JMARK(); JPRESS(0x4118, 1); jf_wait(2200000);
       long lag_after = (40L * 44100 + 18900L * 64 + (long)(44.1 * (jf_ms() - t))) - jf_now_pos(0);
       MCHECK(JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 1 landing\\(s\\) \\(s: \\+27\\.4\\), rate 4[34]\\.[0-9]+ \\(x(0\\.9[89]|1\\.0[01])[0-9]*\\), stall [2-7][0-9] ms, lag \\+2[0-9]{3} samples \\(\\+(5[0-9]|6[0-9])\\.[0-9] ms\\); corrected; [-+][0-9]{1,3} samples \\([-+][0-9]\\.[0-9] ms\\) 300 ms later"),
              "F8 +64 at once with a 60 ms stall: one landing (27.4 s), a 50-69 ms lag, corrected; under 10 ms 300 ms later");
       MCHECK(jf_set_calls == sc + 1 && jf_set_flag == 0 && lag_after > -400 && lag_after < 400, "F9 one setPlayingPosition(pos + lag, false): the deck is back on its old phase (+- 9 ms)"); }
-    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 40.6; jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4117, 1); usleep(2200000);
+    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 40.6; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4117, 1); jf_wait(2200000);
       MCHECK(jf_set_calls == sc && JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 1 landing\\(s\\) \\(s: -27\\.4\\), rate 40\\.[0-9]+ \\(x0\\.9[12][0-9]*\\), stall [0-9]+ ms, lag [-+][0-9]{1,3} samples .*not corrected \\(lag under 5 ms\\)"),
              "F10 tempo -8 % and no stall: no lag (the line uses the deck's own rate), nothing corrected"); }
-    { int sc = jf_set_calls; jf_stall_ms = 60; jf_rate = 44.1; jf_loop = 1; jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(1500000);
+    { int sc = jf_set_calls; jf_stall_ms = 60; jf_rate = 44.1; jf_loop = 1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(1500000);
       MCHECK(jf_set_calls == sc && jf_bj_n == 64 && JLOGS("JUMP_FAR_T deck 1 \\+64: not followed \\(no steady play before the press") && JLOGS("play 1 loop 1 slip 0 \\(stock path\\)"),
              "F11 in a loop: the stock path does the jump (its loop move); not followed, nothing corrected"); jf_loop = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(2400000);
+    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2400000);
       MCHECK(JLOGS("\\(waits for the engine, \\+0\\.00[0-9] s\\)") && JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 1 landing\\(s\\) \\(s: \\+27\\.4\\).*lag \\+1[0-9]{3} samples \\(\\+(3[0-9]|4[0-9])\\.[0-9] ms\\); corrected") && jf_set_calls == sc + 1,
              "F12 a jump the engine does later (as QUANTIZE): the landing about 200 ms after the press, its 40 ms stall corrected"); }
-    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(120000); JPRESS(0x4118, 1); usleep(120000); JPRESS(0x4118, 1); usleep(2400000);
+    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(120000); JPRESS(0x4118, 1); jf_wait(120000); JPRESS(0x4118, 1); jf_wait(2400000);
       long lag3 = (40L * 44100 + 18900L * 64 + (long)(44.1 * (jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(JLOGSN("JUMP_FAR deck 1 \\+64 beats:") == 3 && JLOGS("JUMP_FAR_T deck 1: 3 press\\(es\\), 1 landing\\(s\\) \\(s: \\+27\\.4\\).*; corrected") && jf_set_calls == sc + 1 && lag3 > -400 && lag3 < 400,
              "F13 three quick presses while the jump waits (each replaces it, as stock): one landing, one correction, back on the phase (+- 9 ms)");
       jf_bj_reserve = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 60; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(70000); JPRESS(0x4118, 1); usleep(2400000);
+    { int sc = jf_set_calls; jf_stall_ms = 60; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(70000); JPRESS(0x4118, 1); jf_wait(2400000);
       long lag2 = (40L * 44100 + 2 * 18900L * 64 + (long)(44.1 * (jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(JLOGSN("JUMP_FAR deck 1 \\+64 beats:") == 2 && JLOGS("JUMP_FAR_T deck 1: 2 press\\(es\\), 2 landing\\(s\\) \\(s: \\+27\\.4 \\+27\\.4\\).*lag \\+[4-7][0-9]{3} samples.*; corrected") && jf_set_calls == sc + 1 && lag2 > -400 && lag2 < 400,
              "F14 two quick jumps, the second during the first one's stall: both lags add up (about 130 ms), corrected once at the end, back on the phase");
       jf_stall_ms = 0; }
-    { jf_pos_set(0, 40L * 44100); usleep(700000); JMARK();
-      for (int i = 0; i < 6; i++) { JPRESS(i & 1 ? 0x4117 : 0x4118, 1); usleep(60000); }
-      usleep(1500000);
+    { jf_pos_set(0, 40L * 44100); jf_wait(700000); JMARK();
+      for (int i = 0; i < 6; i++) { JPRESS(i & 1 ? 0x4117 : 0x4118, 1); jf_wait(60000); }
+      jf_wait(1500000);
       MCHECK(JLOGSN("JUMP_FAR deck 1 [-+]64 beats:") == 6 && JLOGS("JUMP_FAR_T deck 1: 6 press\\(es\\)"), "F15 six presses in under half a second: all six logged (limit 12 a second), one run of 6 followed");
       MCHECK(!JLOG("not followed \\(play not steady"), "F15b steady play (F8-F15) is never taken for a nudge (the ms clock's wobble is allowed for)"); }
-    { int sc = jf_set_calls; jf_stall_ms = 60; jf_pos_set(0, 40L * 44100); usleep(900000); JMARK();
-      jf_put(0, 100L * 44100, 60); usleep(1500000);         /* a jump not from page 4 (needle search, hot cue), with a stall */
+    { int sc = jf_set_calls; jf_stall_ms = 60; jf_pos_set(0, 40L * 44100); jf_wait(900000); JMARK();
+      jf_put(0, 100L * 44100, 60); jf_wait(1500000);         /* a jump not from page 4 (needle search, hot cue), with a stall */
       MCHECK(jf_set_calls == sc && !JLOGS("JUMP_FAR_T"), "F16 a jump not made on page 4: left alone (no correction, no line)");
       jf_stall_ms = 0; }
     /* d38c review: two landings inside one sample, made on purpose (a fixed check for the d38c fix) */
-    { int sc = jf_set_calls; jf_stall_ms = 60; jf_bj_reserve = 3; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(50000); JPRESS(0x4118, 1); usleep(2400000);
+    { int sc = jf_set_calls; jf_stall_ms = 60; jf_bj_reserve = 3; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(50000); JPRESS(0x4118, 1); jf_wait(2400000);
       long off2 = (40L * 44100 + 2 * 18900L * 64 + (long)(44.1 * (jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(JLOGS("JUMP_FAR_T deck 1: 2 press\\(es\\), 2 landing\\(s\\) \\(s: \\+54\\.9\\).*; corrected") && jf_set_calls == sc + 1 && off2 > -441 && off2 < 441,
              "F20 two jumps landing inside one 20 ms sample: matched as two presses (54.9 s), corrected, back on the phase");
       jf_bj_reserve = 0; jf_stall_ms = 0; }
     /* d38b review: a tempo move or a jog nudge before the press, a hot cue during an open run */
-    { int sc = jf_set_calls; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(700000);
-      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.4; usleep(1000000);   /* tempo fader +3 %, 1 s before the press */
-      JMARK(); JPRESS(0x4118, 1); usleep(2200000);
+    { int sc = jf_set_calls; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.4; jf_wait(1000000);   /* tempo fader +3 %, 1 s before the press */
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2200000);
       long off = jf_now_pos(0) - (pc + (long)(45.4 * (double)(jf_ms() - tc)) + 18900L * 64);
       printf("F17: deck 1 %+ld samples (%+.1f ms) off its own path, %d correction(s)\n", off, off / 44.1, jf_set_calls - sc);
       MCHECK(jf_set_calls <= sc + 1 && JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 1 landing\\(s\\).*rate 45\\.[0-9]+ ") && off > -441 && off < 441,
              "F17 tempo +3 % a second before the press: the run's line uses the new rate; nothing corrected, or a pull under 10 ms (d39c: a deck within 3 % of deck 2 may be held to its phase to deck 2 for the run)");
       jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; }
-    { int sc = jf_set_calls; jf_pos_set(0, 40L * 44100); usleep(700000);
-      jf_put(0, jf_now_pos(0), 0); jf_rate = 52.0; usleep(100000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1;   /* a jog nudge */
-      JMARK(); JPRESS(0x4118, 1); usleep(2200000);
+    { int sc = jf_set_calls; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      jf_put(0, jf_now_pos(0), 0); jf_rate = 52.0; jf_wait(100000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1;   /* a jog nudge */
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2200000);
       MCHECK(jf_set_calls == sc && JLOGS("JUMP_FAR_T deck 1 \\+64: followed against the other deck \\(its own play: uneven steps") && JLOGS("not corrected \\(lag under 5 ms\\); by the other deck"),
              "F18 a jog nudge just before the press, no stall: no line of its own, followed against deck 2 (d39b), nothing corrected"); }
-    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(60000);
+    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(60000);
       jf_pend_at[0] = 0; jf_put(0, 100L * 44100, 0);         /* a hot cue while the far jump still waits */
-      usleep(2200000);
+      jf_wait(2200000);
       MCHECK(jf_set_calls == sc && JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 0 landing\\(s\\).*not corrected \\(a jump not made on page 4\\)"),
              "F19 a hot cue during an open run: the run ends, nothing corrected (the cue is left alone)");
       jf_bj_reserve = 0; jf_stall_ms = 0; }
@@ -498,81 +538,83 @@ static int jump_mode(const char *mode)
     /* d39b: a run now ends later (200 ms of steady play after the landing), so a press 0.1 s after it already has a
      * clean 300 ms window; F21 checks the outcome with deck 2 paused (the line alone) */
     { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_put(1, jf_now_pos(1), 0); jf_play2 = 0;
-      long ts = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
+      long ts = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
       JMARK(); JPRESS(0x4118, 1);
-      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) usleep(10000);
-      usleep(90000); jf_stall_ms = 60;
-      JPRESS(0x4118, 1); usleep(2200000);
+      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) jf_wait(10000);
+      jf_wait(90000); jf_stall_ms = 60;
+      JPRESS(0x4118, 1); jf_wait(2200000);
       long off = jf_now_pos(0) - (40L * 44100 + (long)(44.1 * (double)(jf_ms() - ts)) + 2 * 18900L * 64);
       printf("F21: deck 1 %+ld samples (%+.1f ms) off its old phase\n", off, off / 44.1);
       MCHECK(JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\), 1 landing\\(s\\) \\(s: \\+27\\.4\\).*stall [2-7][0-9] ms.*; corrected") && jf_set_calls == sc + 1
              && !JLOGS("not followed") && off > -441 && off < 441,
              "F21 deck 2 paused, a press about 0.1 s after a run ended: followed and corrected, back on its beat (d39b: a run waits 200 ms of steady play, so this press has a clean window; the d39 kept rate is rarely needed now)");
       jf_put(1, jf_now_pos(1), 0); jf_play2 = 1; jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(700000);
+    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
       JMARK(); JPRESS(0x4118, 1);
-      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) usleep(10000);
-      jf_put(0, jf_now_pos(0), 0); jf_rate = 52.0; usleep(90000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1;   /* a jog nudge right after the run */
-      jf_stall_ms = 60; long r0 = jf_rel(); JPRESS(0x4118, 1); usleep(2200000);
+      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) jf_wait(10000);
+      jf_put(0, jf_now_pos(0), 0); jf_rate = 52.0; jf_wait(90000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1;   /* a jog nudge right after the run */
+      jf_stall_ms = 60; long r0 = jf_rel(); JPRESS(0x4118, 1); jf_wait(2200000);
       long rd = jf_reldiff(r0, jf_rel());
       printf("F22: deck 1 %+ld samples (%+.1f ms) off its phase to deck 2 before the press\n", rd, rd / 44.1);
       MCHECK(jf_set_calls == sc + 1 && !JLOGS("its rate kept") && JLOGS("; corrected; .*; by the other deck") && rd > -441 && rd < 441,
              "F22 a jog nudge between the run's end and the press, 60 ms stall: old rate not kept, corrected against deck 2 back to its phase to deck 2 (the nudge kept, +- 10 ms; whether its own line was usable depends on the timing)");
       jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(700000);
+    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
       JMARK(); JPRESS(0x4118, 1);
-      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) usleep(10000);
-      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 46.3; usleep(100000);   /* tempo +5 % right after the run */
-      jf_stall_ms = 60; JPRESS(0x4118, 1); usleep(2200000);
+      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) jf_wait(10000);
+      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 46.3; jf_wait(100000);   /* tempo +5 % right after the run */
+      jf_stall_ms = 60; JPRESS(0x4118, 1); jf_wait(2200000);
       long off = jf_now_pos(0) - (pc + (long)(46.3 * (double)(jf_ms() - tc)) + 18900L * 64);
       printf("F23: deck 1 %+ld samples (%+.1f ms) off its own path, %d correction(s)\n", off, off / 44.1, jf_set_calls - sc);
       MCHECK(!JLOGS("its rate kept") && !JLOGS("; corrected; .*; by the other deck;") && ((jf_set_calls == sc && JLOGS("not corrected \\(no reference: (the line.s rate is not the deck.s|no rate of its own)"))
              || (jf_set_calls == sc + 1 && off > -661 && off < 661)),
              "F23 tempo +5 % between the run's end and the press, 60 ms stall: the old rate not kept, deck 2 not used (over 3 % after the landing); the line: not used, or used and deck 1 within 15 ms of its own path (d39c)");
       jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(700000);
+    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
       JMARK(); JPRESS(0x4118, 1);
-      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) usleep(10000);
-      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.0; usleep(100000);   /* d39 review: tempo +2 % right after the run */
-      jf_stall_ms = 60; JPRESS(0x4118, 1); usleep(2200000);
+      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\)"); w++) jf_wait(10000);
+      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.0; jf_wait(100000);   /* d39 review: tempo +2 % right after the run */
+      jf_stall_ms = 60; JPRESS(0x4118, 1); jf_wait(2200000);
       long off = jf_now_pos(0) - (pc + (long)(45.0 * (double)(jf_ms() - tc)) + 18900L * 64);
       printf("F24: deck 1 %+ld samples (%+.1f ms) off its own path, %d correction(s)\n", off, off / 44.1, jf_set_calls - sc);
       MCHECK(!JLOGS("its rate kept") && ((jf_set_calls == sc + 1 && off > -1323 && off < 1323) || (jf_set_calls == sc && JLOGS("not corrected \\(no reference"))),
              "F24 tempo +2 % between the run's end and the press, 60 ms stall: the old rate not kept; the stall corrected (by the line, or by deck 2 within 3 % after the landing), deck 1 within 30 ms of its own path (2 % of the run's time: the allowance against deck 2); or, when the tempo step leaves no clean line and the noisy rate after the landing comes out over 3 %, not corrected (no reference): a known limit, the stall stays (d39c)");
       jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(500000);
-      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.4; usleep(150000);   /* tempo +3 % half way into the line's 300 ms, no stall */
-      JMARK(); JPRESS(0x4118, 1); usleep(2200000);
+    { int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(500000);
+      long pc = jf_now_pos(0), tc = jf_ms(); jf_put(0, pc, 0); jf_rate = 45.4; jf_wait(150000);   /* tempo +3 % half way into the line's 300 ms, no stall */
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2200000);
       long off = jf_now_pos(0) - (pc + (long)(45.4 * (double)(jf_ms() - tc)) + 18900L * 64);
       printf("F23b: deck 1 %+ld samples (%+.1f ms) off its own path, %d correction(s)\n", off, off / 44.1, jf_set_calls - sc);
       MCHECK(jf_set_calls <= sc + 1 && off > -661 && off < 661,
              "F23b tempo +3 % inside the line's window, no stall: no false lag over 15 ms (d39c: within 3 % of deck 2 the run may keep the phase to deck 2: a few ms; re-review: the line's rate is checked after the landing)");
       jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; }
     /* d39b: deck 2 as the phase reference (d39 run 1: the 4 wrong beats came after presses with no line of their own) */
-    { int sc = jf_set_calls; jf_rate = 44.1; jf_play = 0; jf_pos_set(0, 50L * 44100); usleep(400000);
-      jf_put(0, 50L * 44100, 0); jf_play = 1; usleep(100000);       /* PLAY 0.1 s before the press: no line yet */
-      jf_stall_ms = 150; long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); usleep(2400000);
+    { int sc = jf_set_calls; jf_rate = 44.1; jf_play = 0; jf_pos_set(0, 50L * 44100); jf_wait(400000);
+      jf_put(0, 50L * 44100, 0); jf_play = 1; jf_wait(100000);       /* PLAY 0.1 s before the press: no line yet */
+      jf_stall_ms = 150; long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); jf_wait(2400000);
       long rd = jf_reldiff(r0, jf_rel());
       printf("F25: deck 1 %+ld samples (%+.1f ms) off its phase to deck 2 before the press\n", rd, rd / 44.1);
       MCHECK(jf_set_calls == sc + 1 && JLOGS("followed against the other deck \\(its own play: no steady play") && JLOGS("; corrected; .*; by the other deck; the other deck \\+1[2-7][0-9]\\.[0-9] ms") && rd > -441 && rd < 441,
              "F25 a press 0.1 s after PLAY (no line of its own), 150 ms stall: followed against deck 2, corrected back to its phase to deck 2 (+- 10 ms)");
       jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_play2 = 0; jf_stall_ms = 60; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(2200000);
+    { int sc = jf_set_calls; jf_play2 = 0; jf_stall_ms = 60; long t0 = jf_ms();
+      /* Establish the steady reference this case requires, then resume noisy reads. */
+      int noise = jf_noise; jf_noise = 0; jf_pos_set(0, 40L * 44100); jf_wait(700000); jf_noise = noise;
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2200000);
       long off = (40L * 44100 + 18900L * 64 + (long)(44.1 * (double)(jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(jf_set_calls == sc + 1 && JLOGS("; corrected; .*; by the line; the other deck no \\(not playing at the press\\)") && off > -441 && off < 441,
              "F26 deck 2 paused: the d38c line as before (by the line), corrected, back on its phase");
       jf_play2 = 1; jf_put(1, jf_now_pos(1), 0); jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 300; long r0; jf_pos_set(0, 40L * 44100); usleep(700000);
-      r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); usleep(2000000);
+    { int sc = jf_set_calls; jf_stall_ms = 300; long r0; jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); jf_wait(2000000);
       long rd = jf_reldiff(r0, jf_rel());
       MCHECK(jf_set_calls == sc + 1 && JLOGS("stall (2[5-9][0-9]|3[01][0-9]) ms, lag \\+1[2-4][0-9]{3} samples.*; corrected") && rd > -441 && rd < 441,
              "F27 a 300 ms stall (0.7 beat at 140 BPM; over the old 160 ms cap): corrected to the right beat (d39b cap 400 ms a landing)");
       jf_stall_ms = 0; }
     /* d39b review: the other deck off tempo, moving during the run, a press during the check, a bend before */
     { int sc = jf_set_calls; jf_stall_ms = 60; jf_put(1, jf_now_pos(1), 0); jf_rate2 = 44.65;   /* deck 2 +1.25 % (by hand, no Sync) */
-      long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); usleep(2400000);
+      long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); jf_wait(2400000);
       long off = (40L * 44100 + 18900L * 64 + (long)(44.1 * (double)(jf_ms() - t0))) - jf_now_pos(0), rd = jf_reldiff(r0, jf_rel());
       long want = (long)((44.1 - 44.65) * (double)(jf_ms() - t0 - 700));   /* deck 1's natural drift to deck 2 since the press */
       printf("F28: deck 1 %+ld samples (%+.1f ms) off its own path, %+.1f ms off its phase to deck 2 less the drift since the press\n", off, off / 44.1, (rd - want) / 44.1);
@@ -580,44 +622,46 @@ static int jump_mode(const char *mode)
              "F28 deck 2 at +1.25 % (by hand, no Sync), 60 ms stall: corrected; by the line: back on its own beat (+- 10 ms); by deck 2 (within 2 % after the landing; d39c, no drift term): the phase to deck 2 at the press kept, the drift only after the run");
       jf_put(1, jf_now_pos(1), 0); jf_rate2 = 44.1; jf_stall_ms = 0; }
     { int sc = jf_set_calls; jf_stall_ms = 60; jf_put(1, jf_now_pos(1), 0); jf_rate2 = 44.45;   /* deck 2 +0.8 %: inside the 1 % band */
-      long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(2400000);
+      long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(2400000);
       long off = (40L * 44100 + 18900L * 64 + (long)(44.1 * (double)(jf_ms() - t0))) - jf_now_pos(0);
       printf("F28b: deck 1 %+ld samples (%+.1f ms) off its own path\n", off, off / 44.1);
       MCHECK(jf_set_calls == sc + 1 && off > -882 && off < 882,
              "F28b deck 2 at +0.8 % (inside the 1 % band, no drift term): corrected, deck 1 within 20 ms of its own beat (the residual, CALC about 10 ms a second at 140 BPM)");
       jf_put(1, jf_now_pos(1), 0); jf_rate2 = 44.1; jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 150; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(80000);
+    { int sc = jf_set_calls; jf_stall_ms = 150; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(80000);
       jf_put(1, jf_now_pos(1) + 20L * 44100, 0);            /* a hot cue on deck 2 during the run */
-      usleep(1800000);
+      jf_wait(1800000);
       long off = (40L * 44100 + 18900L * 64 + (long)(44.1 * (double)(jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(jf_set_calls == sc + 1 && JLOGS("; corrected; .*; by the line; the other deck no \\(the other deck jumped during the run\\)") && off > -441 && off < 441,
              "F29 a hot cue on deck 2 during the run: deck 2 dropped as the reference, corrected by the line, back on its beat");
       jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 150; long t0 = jf_ms(); jf_pos_set(0, 40L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(50000);
-      long q = jf_now_pos(1); jf_put(1, q, 0); jf_play2 = 0; usleep(300000); jf_put(1, q, 0); jf_play2 = 1;   /* deck 2 paused 0.3 s */
-      usleep(1600000);
+    { int sc = jf_set_calls; jf_stall_ms = 150; long t0 = jf_ms();
+      /* Establish the steady reference this case requires, then resume noisy reads. */
+      int noise = jf_noise; jf_noise = 0; jf_pos_set(0, 40L * 44100); jf_wait(700000); jf_noise = noise;
+      JMARK(); JPRESS(0x4118, 1); jf_wait(50000);
+      long q = jf_now_pos(1); jf_put(1, q, 0); jf_play2 = 0; jf_wait(300000); jf_put(1, q, 0); jf_play2 = 1;   /* deck 2 paused 0.3 s */
+      jf_wait(1600000);
       long off = (40L * 44100 + 18900L * 64 + (long)(44.1 * (double)(jf_ms() - t0))) - jf_now_pos(0);
       MCHECK(jf_set_calls == sc + 1 && JLOGS("; corrected; .*; by the line; the other deck no \\(the other deck stopped") && off > -441 && off < 441,
              "F30 deck 2 paused 0.3 s during the run: deck 2 dropped as the reference, corrected by the line, back on its beat");
       jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_play = 0; jf_pos_set(0, 50L * 44100); usleep(400000);
-      jf_put(0, 50L * 44100, 0); jf_play = 1; usleep(100000);       /* no line of its own */
+    { int sc = jf_set_calls; jf_play = 0; jf_pos_set(0, 50L * 44100); jf_wait(400000);
+      jf_put(0, 50L * 44100, 0); jf_play = 1; jf_wait(100000);       /* no line of its own */
       jf_stall_ms = 150; long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1);
-      for (int w = 0; w < 300 && jf_set_calls == sc; w++) usleep(10000);
+      for (int w = 0; w < 300 && jf_set_calls == sc; w++) jf_wait(10000);
       jf_stall_ms = 60; JPRESS(0x4118, 1);                   /* during the 300 ms check after the correction */
-      usleep(2400000);
+      jf_wait(2400000);
       long rd = jf_reldiff(r0, jf_rel());
       printf("F31: deck 1 %+ld samples (%+.1f ms) off its phase to deck 2, %d correction(s)\n", rd, rd / 44.1, jf_set_calls - sc);
       MCHECK(jf_set_calls == sc + 2 && rd > -441 && rd < 441,
              "F31 no line, a press during the 300 ms check after a correction: its own stall corrected (not the first one again), back to its phase to deck 2");
       jf_stall_ms = 0; }
-    { int sc = jf_set_calls; jf_stall_ms = 60; jf_pos_set(0, 40L * 44100); usleep(500000);
-      jf_put(0, jf_now_pos(0), 0); jf_rate = 45.0; usleep(400000);   /* a Sync bend just before the press (+2 %) */
+    { int sc = jf_set_calls; jf_stall_ms = 60; jf_pos_set(0, 40L * 44100); jf_wait(500000);
+      jf_put(0, jf_now_pos(0), 0); jf_rate = 45.0; jf_wait(400000);   /* a Sync bend just before the press (+2 %) */
       jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1;
-      long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); usleep(2400000);
+      long r0 = jf_rel(); JMARK(); JPRESS(0x4118, 1); jf_wait(2400000);
       long rd = jf_reldiff(r0, jf_rel());
       printf("F32: deck 1 %+ld samples (%+.1f ms) off its phase to deck 2 at the press\n", rd, rd / 44.1);
       MCHECK(jf_set_calls == sc + 1 && JLOGS("; corrected; .*; by the other deck") && rd > -441 && rd < 441,
@@ -625,26 +669,26 @@ static int jump_mode(const char *mode)
       jf_stall_ms = 0; }
     /* d39c review: a hot cue of exactly -128 beats while a +64 press waits (a phrase-aligned cue: whole 64-beat steps):
      * not a page 4 landing (the size or sign of no run press) */
-    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 80L * 44100); usleep(700000);
-      JMARK(); JPRESS(0x4118, 1); usleep(60000);
+    { int sc = jf_set_calls; jf_stall_ms = 40; jf_bj_reserve = 1; jf_pos_set(0, 80L * 44100); jf_wait(700000);
+      JMARK(); JPRESS(0x4118, 1); jf_wait(60000);
       jf_pend_at[0] = 0; jf_put(0, jf_now_pos(0) - 128L * 18900, 0);
-      usleep(2200000);
+      jf_wait(2200000);
       MCHECK(jf_set_calls == sc && JLOGS("not corrected \\(a jump not made on page 4\\)"),
              "F36 a hot cue of exactly -128 beats while a +64 press waits: not taken for page 4's landing, the run ends, nothing corrected");
       jf_bj_reserve = 0; jf_stall_ms = 0; }
     /* d39c: a missed run, then the next run within 8 s restores the last good phase to deck 2 (d39b run 1: with Sync off a
      * run left late stayed late) */
     for (int hc = 0; hc < 4; hc++) {
-      int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); usleep(700000);
+      int sc = jf_set_calls; jf_stall_ms = 0; jf_rate = 44.1; jf_pos_set(0, 40L * 44100); jf_wait(700000);
       long r0 = jf_rel(), p0 = jf_now_pos(0), t0 = jf_ms(); JMARK(); JPRESS(0x4118, 1);           /* a good run first: its phase is kept */
-      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\); by the other deck"); w++) usleep(10000);
-      usleep(700000); jf_stall_ms = 420; JPRESS(0x4118, 1);   /* a run missed: a 420 ms stall, over the 400 ms cap a landing */
-      if (hc == 3) { usleep(480000); jf_put(0, jf_now_pos(0), 0); jf_rate = 30.0; usleep(300000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; }   /* F37: a jog back during it */
-      for (int w = 0; w < 300 && !JLOGS("not corrected \\(lag over 400 ms a landing"); w++) usleep(10000);
+      for (int w = 0; w < 150 && !JLOGS("JUMP_FAR_T deck 1: 1 press\\(es\\).*not corrected \\(lag under 5 ms\\); by the other deck"); w++) jf_wait(10000);
+      jf_wait(700000); jf_stall_ms = 420; JPRESS(0x4118, 1);   /* a run missed: a 420 ms stall, over the 400 ms cap a landing */
+      if (hc == 3) { jf_wait(480000); jf_put(0, jf_now_pos(0), 0); jf_rate = 30.0; jf_wait(300000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; }   /* F37: a jog back during it */
+      for (int w = 0; w < 300 && !JLOGS("not corrected \\(lag over 400 ms a landing"); w++) jf_wait(10000);
       long rm = jf_now_pos(0) - (p0 + (long)(44.1 * (double)(jf_ms() - t0)) + 2 * 18900L * 64);   /* off its own path (whole beats seen) */
-      if (hc == 1) { jf_put(0, jf_now_pos(0) + 5L * 44100 + 3000, 0); usleep(500000); }   /* F34: a hot cue on deck 1 */
-      if (hc == 2) { jf_put(0, jf_now_pos(0), 0); jf_rate = 30.0; usleep(300000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; usleep(200000); }   /* F35: a jog back on deck 1 (about 96 ms) */
-      usleep(1000000); jf_stall_ms = 60; JPRESS(0x4118, 1); usleep(2200000);
+      if (hc == 1) { jf_put(0, jf_now_pos(0) + 5L * 44100 + 3000, 0); jf_wait(500000); }   /* F34: a hot cue on deck 1 */
+      if (hc == 2) { jf_put(0, jf_now_pos(0), 0); jf_rate = 30.0; jf_wait(300000); jf_put(0, jf_now_pos(0), 0); jf_rate = 44.1; jf_wait(200000); }   /* F35: a jog back on deck 1 (about 96 ms) */
+      jf_wait(1000000); jf_stall_ms = 60; JPRESS(0x4118, 1); jf_wait(2200000);
       long rd = jf_reldiff(r0, jf_rel());
       long ro = jf_now_pos(0) - (p0 + (long)(44.1 * (double)(jf_ms() - t0)) + 3 * 18900L * 64);
       printf("F%d: after the missed run deck 1 %+.1f ms off its own path; after the next run %+.1f ms off its own path, %+.1f ms off its phase to deck 2, %d correction(s)\n", 33 + hc, rm / 44.1, ro / 44.1, rd / 44.1, jf_set_calls - sc);
@@ -661,9 +705,14 @@ static int jump_mode(const char *mode)
           MCHECK(JLOGS("not corrected \\(lag over 400 ms a landing") && jf_set_calls == sc + 1 && !JLOGS("phase kept from"),
                  "F35 the same, a jog back on deck 1 between (about 96 ms; review): the phase moved by more than the miss left, no kept phase restored (the jog stands), its own stall corrected");
       jf_stall_ms = 0; }
+    system("grep -E 'JUMP' /dev/shm/rrmods/rrmods.log | cut -c1-200 | tail -40");
+    printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
+    return fails ? 1 : 0;                                     /* the J checks after this run in mode jump, on the device library */
     }
-    sc_refresh(0);
-    MCHECK(sc_led(16, 1) == 2 && JB_PER(16, 1) == 1000, "J9z page 4: BEAT JUMP blinks every 1000 ms (slower than page 3)");
+    { int lit = 0, dark = 0, rise = 0, was = 1, other = 0; long t0 = jf_ms();   /* one second of LED refreshes */
+      while (jf_ms() - t0 < 1000) { sc_refresh(0); int s = sc_led(16, 1); if (s == 1) { lit++; if (!was) rise++; } else if (s == 0) dark++; else other++; was = s == 1; jf_wait(5000); }
+      printf("page 4 LED over 1 s: lit %d, dark %d, other %d, flashes %d\n", lit, dark, other, rise);
+      MCHECK(!other && rise >= 1 && rise <= 3 && lit * 100 > (lit + dark) * 12 && lit * 100 < (lit + dark) * 40, "J9z page 4: BEAT JUMP flashes twice a second with a pause (lit about 24 %), not page 3's even blink"); }
     k0 = g_onkey_calls;
     JPRESS(0x4114, 1);
     MCHECK(g_onkey_calls == k0 + 2 && JB_PAGE(0) == 0 && JLOG("JUMP deck 1 page 4 off \\(BEAT JUMP"), "J9d BEAT JUMP on page 4: the player's press, back to page 1");
@@ -697,6 +746,36 @@ static int jump_mode(const char *mode)
     JPRESS(0x4114, 1);
     MCHECK(g_onkey_calls == k0 + 2 && JB_PAGE(0) == 0, "J17 ui::Player not as expected: BEAT JUMP is the player's (no page 3)");
     sc_pl[0][0] = 0x470ea8;
+    /* issue #4: with jump_remember = on the page is remembered while another pad mode is on */
+    if (remember) {
+    JPRESS(0x4310, 1); SC_MODE(0) = 4; JB_PAGE(0) = 1; JPRESS(0x4114, 1);                       /* page 3 */
+    for (int m = 0; m < 2; m++) {                                                               /* HOT CUE, then BEAT LOOP */
+        JPRESS(0x4112 + m, 1);
+        JPRESS(0x4114, 1); k0 = g_onkey_calls; s0 = jb_stock;
+        JPRESS(0x4117, 1);
+        MCHECK(SC_MODE(0) == 4 && JB_PAGE(0) == 1 && g_onkey_calls == k0 && jb_stock == s0 && jb_n == -16 && JLOG("JUMP deck 1 page 3 on again"),
+               m ? "J19 page 3, BEAT LOOP, BEAT JUMP: the same" : "J19 page 3, HOT CUE, BEAT JUMP: page 3 again at once, pad 1 = -16");
+    }
+    sc_refresh(0);
+    MCHECK(sc_led(16, 1) == 2 && JB_PER(16, 1) == 500, "J19b and the LED shows page 3");
+    JPRESS(0x4114, 1); JPRESS(0x4112, 1); JPRESS(0x4114, 1);                                   /* page 4, away, back */
+    MCHECK(JLOG("JUMP deck 1 page 4 on again"), "J20 the same for page 4");
+    JPRESS(0x4112, 1); JPRESS(0x4310, 1); JPRESS(0x4114, 1);
+    s0 = jb_stock; JPRESS(0x4117, 1);
+    MCHECK(jb_stock == s0 + 1 && jb_n == -4, "J21 a load in between: the player's page 2 (-4), as stock");
+    } else {                                                  /* jump_remember = off: as v1.1.0 */
+    MCHECK(JLOG("JUMP ready: .*jump_remember off"), "J23 jump_remember off: logged, and the page is not remembered");
+    JPRESS(0x4310, 1); SC_MODE(0) = 4; JB_PAGE(0) = 1; JPRESS(0x4114, 1);                       /* page 3 */
+    JPRESS(0x4112, 1); JPRESS(0x4114, 1); s0 = jb_stock; JPRESS(0x4117, 1);
+    MCHECK(jb_stock == s0 + 1 && jb_n == -4 && !JLOG("on again"), "J23 with it off, page 3, HOT CUE, BEAT JUMP: the player's page 2 (-4), as v1.1.0");
+    }
+    JPRESS(0x4114, 1); JPRESS(0x4112, 1);                                                       /* page 3, away */
+    *(uint32_t *)((char *)sc_inn[0] + 0x7c) = 0x1000;                                          /* a pad is held: the player does not change the mode */
+    JPRESS(0x4114, 1);
+    MCHECK(SC_MODE(0) == 0, "J22 BEAT JUMP with a pad held: the player stays in hot cue mode");
+    SC_LIST(0) = (uint32_t)(uintptr_t)sc_inn[0] + 0x7c; s0 = jb_calls; k0 = g_onkey_calls; JPRESS(0x4117, 1);
+    MCHECK(jb_calls == s0 && g_onkey_calls == k0 + 2, "J22 so a pad is still the player's hot cue");
+    JPRESS(0x4310, 1);
     MCHECK(JLOG("CORE_READY") && !JLOG("JUMP refused"), "J18 core ready, module on");
     system("grep -E 'JUMP' /dev/shm/rrmods/rrmods.log | cut -c1-200");
     printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);

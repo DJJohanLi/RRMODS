@@ -17,12 +17,19 @@
  * Bank 3 goes off on another pad-mode key, a load on that deck, SHIFT + pad (the pad goes to the
  * player: its loop move), a pad press when the deck is no longer in mode 4, or when the stems controls
  * own the deck (stems mode). The stock beat jump indicator draws only 1 / 2 / 4 / 8 (a 16 would show
- * as "1"), so each jump and the page change show on the MODS menu readout ("JUMP -16", "PAGE 3").
+ * as "1"), so each jump and the page change show on the MODS menu readout ("JUMP -16", "PAGE 3"; it
+ * has room for 8 characters, so 128 is "JMP -128").
+ * With jump_remember = on (on by default; off is v1.1.0's behaviour: another pad mode leaves the page)
+ * the page is remembered per deck while the pads are HOT CUE, BEAT LOOP, SLIP LOOP or stems, as the
+ * player remembers page 1 / 2: BEAT JUMP then goes to the player as always (it sets mode 4 again), and
+ * the page comes back on that key's release, or on a pad press if the mode was not set yet by then. A
+ * load on that deck, or a page the player changed itself, forgets it (issue #4).
  *
  * d36: page 4 = -64 / +64 / -128 / +128, after page 3 on the same button: page 1 -> 2 -> 3 -> 4 -> 1
  * (the press on page 3 is kept too; the press on page 4 goes to the player, which flips to page 1).
- * The BEAT JUMP LED shows the page: stock on pages 1 and 2, a slow blink (500 ms) on page 3, a fast
- * blink (125 ms) on page 4 (ui::Player::checkLedStat after stock: through the stems module's hook
+ * The BEAT JUMP LED shows the page: stock on pages 1 and 2, an even blink (500 ms on, 500 ms off) on
+ * page 3, two short flashes and a pause every second on page 4 (issue #4: d38's 1000 ms blink was hard
+ * to tell from page 3's; ui::Player::checkLedStat after stock: through the stems module's hook
  * when it is in, else our own stock-checked patch of that slot, made from the poll thread after
  * every module's init). A refused jump is logged with the time since the last one (the engine gives
  * no room while its refusal flags are set, Player::getJumpableNumOfBeats, CODE; +0xf35's meaning *unconfirmed*).
@@ -45,7 +52,7 @@
  * 20 ms while a deck is on page 4: the rate before a far jump, the landing, the stall and the lag after
  * it (JUMP_FAR_T); with `jump_phase = on` (default) a lag of 5-500 ms is corrected once, as soon as
  * the deck plays on at its rate (one forward / back move by the lag, through setPlayingPosition).
- * Page 4's LED blinks every 1000 ms (page 3: 500 ms). Far jumps and refusals are all logged, rate-limited.
+ * Far jumps and refusals are all logged, rate-limited.
  *
  * Safety: the engine call is stock-checked at install (two words) and the player's DjEngineIF must be
  * the one getInstance returns (else the pad goes to the player); every press re-reads the deck's ui::Player and PlayerInnards through
@@ -68,9 +75,13 @@ static struct jd {
     volatile int bank3;                            /* 0 stock, 3 page 3, 4 page 4 */
     volatile int own[4];                           /* pad presses kept (press ownership) */
     volatile int own_key;                          /* the BEAT JUMP press we kept (its hold / release are ours) */
+    volatile int back;                             /* 3 / 4: the page another pad mode interrupted; 0 none */
+    volatile int ret;                              /* BEAT JUMP was pressed to come back: resume() may take back */
 } g_j[2];
 static volatile int g_shift[3];
 static int g_on;
+static int g_far;                                          /* 0 no page 4, 1 stock path (d38), 2 direct jump (d37 fallback) */
+static int g_remember;                                     /* jump_remember (on by default): page 3 / 4 comes back after another pad mode */
 static volatile unsigned g_jumps, g_refused, g_pages, g_pages4, g_nojump;
 static long g_last_jump_ms[2];
 
@@ -93,6 +104,26 @@ static const char *deck_mode(int d, uint32_t *inn, int *page)
     return mode == 4 ? NULL : "not in beat jump mode";
 }
 
+/* the page another pad mode interrupted, once the player is in beat jump mode again on its page 2 */
+static void resume(int d)
+{
+    struct jd *k = &g_j[d];
+    uint32_t inn;
+    int page = 0, on, byp; unsigned muted;
+    if (!g_remember || !k->ret || k->bank3) return;
+    sct_state(d, &on, &muted, &byp);
+    if (on || deck_mode(d, &inn, &page)) return;           /* stems still has the pads, or the mode is not set yet: at the next key */
+    int b = k->back == 4 && !g_far ? 3 : k->back;
+    k->ret = 0; k->back = 0;
+    if (page != 1 || !b) return;                           /* the player is on page 1: so are we */
+    k->bank3 = b;
+    rrm_menu_readout_text(b == 4 ? "PAGE 4" : "PAGE 3");
+    rrm_log("JUMP deck %d page %d on again (it was on before the other pad mode)", d + 1, b);
+}
+
+/* the readout draws 8 characters: "JUMP -128" would show as "JUMP -12" */
+static void jump_text(char *t, size_t n, int beats) { snprintf(t, n, beats > 99 || beats < -99 ? "JMP %+d" : "JUMP %+d", beats); }
+
 /* 1 = the player's engine (innards +0x30) is the DjEngineIF getInstance returns, as stock's pad code uses */
 static int engine_ok(int d, uint32_t inn, uint32_t *dj)
 {
@@ -110,7 +141,7 @@ static void do_jump(int d, uint32_t dj, int beats)
     long now = rrm_now_ms(), since = g_last_jump_ms[d] ? now - g_last_jump_ms[d] : -1;
     g_jumps++;
     char t[12];
-    snprintf(t, sizeof t, "JUMP %+d", beats);
+    jump_text(t, sizeof t, beats);
     if (r) { rrm_menu_readout_text(t); g_last_jump_ms[d] = now; }
     else g_nojump++;
     if (g_jumps <= 20 || g_jumps % 50 == 0 || (!r && g_nojump <= 30))   /* light: the first 20, every 50th, the first 30 refusals */
@@ -124,7 +155,6 @@ typedef void *(*fn_pl_ptr)(void *pl);
 typedef long (*fn_pl_long)(void *pl);
 typedef void (*fn_pl_setpos)(void *pl, long pos, int flag);
 static long ff(double x) { long i = (long)x; return (double)i > x ? i - 1 : i; }   /* floor, no libm */
-static int g_far;                                          /* 0 no page 4, 1 stock path (d38), 2 direct jump (d37 fallback) */
 static int g_phase_on;                                     /* jump_phase: correct the lag after a far jump */
 static struct far_chk { int d, beats; long target, at_ms; volatile int pending; } g_fc;
 static volatile unsigned g_far_jumps, g_far_refused;
@@ -290,7 +320,7 @@ static struct fol {
     double r;
     unsigned seen;                                         /* presses taken from g_press */
     int run;                                               /* 0 none, 1 pressed / landed, waiting for steady play, 2 corrected: lag again at +300 ms */
-    int presses, landings, nk, stall_ms;
+    int presses, landings, nk, stall_ms, landed_beats;
     long t_first, t_lastpress, t_land, p_land, t_corr, lag, lagk[3], sizes[4], len, wait_ms;
     int nsz;
     long last_t, last_p;
@@ -489,7 +519,7 @@ static void run_end(int d, struct fol *f, const char *why, long lag2, int correc
             if (f->mlag_ok && f->kml_ok) f->kml += f->mlag; else f->kml_ok = 0;
         }
     }
-    f->run = 0; f->presses = f->landings = f->nk = f->stall_ms = f->nsz = 0; f->lag = 0;
+    f->run = 0; f->presses = f->landings = f->nk = f->stall_ms = f->nsz = f->landed_beats = 0; f->lag = 0;
     f->d2 = 0; f->line_ok = 0; f->stall_sum = 0; f->refs[0] = 0; f->why2 = NULL; f->by2 = 0; f->rest = 0; f->rest_b = 0; f->unm = 0; f->rlog[0] = 0;
     f->byl = 0; f->mlag_ok = 0; f->mlag = 0;
     f->t_end = had_line ? f->last_t : 0; f->r_end = f->r;  /* d39: callers that drop the line clear t_end; d39b review: a run on the
@@ -574,6 +604,26 @@ static const char *d2_watch(struct fol *f, unsigned i)
     return NULL;
 }
 
+/* The lag in beats from L, the fraction of a beat deck d is behind its phase to the other deck (0..1). The fraction
+ * is sure; the whole beats are not. With no other figure a stall only makes a deck late: L, or L - 1 above 0.75. With
+ * the line's or the hold figure (rb, in beats): the choice of L - 1, L, L + 1 nearest it.
+ * landed_beats (the beats of the page 4 presses the landings were matched to: 64 or 128 each) gives absolute, whose
+ * fraction is L's and whose whole beats are those the presses add up to. Quick landings with no line of their own
+ * (line_ok 0, 2 or more landings) can hide more stalls than L - 1 .. L + 1 covers (bench replay of d39b run 1, 227
+ * presses, Sync on: one beat off), so absolute is taken then, but only when the hold or line figure confirms it within
+ * a quarter beat. The match window is 0.5 s (22,050 samples), more than one beat above 120 BPM (20,672 samples at 128
+ * BPM), so a landing matched to the wrong press would move the deck a whole beat; without a figure to confirm it,
+ * absolute is not used. */
+static double lag_beats(double L, double absolute, int have_ref, double rb, int line_ok, int landings)
+{
+    double c = L < 0.75 ? L : L - 1.0;
+    if (!have_ref) return c;
+    double best = 9.0;
+    for (int k = -1; k <= 1; k++) { double x = L + k, e = x - rb < 0 ? rb - x : x - rb; if (e < best) { best = e; c = x; } }
+    if (!line_ok && landings > 1) { double e = absolute - rb; if (e < 0) e = -e; if (e <= 0.25) c = absolute; }
+    return c;
+}
+
 /* d39b: deck d's lag in samples against the other deck at ring sample i. br1 = deck d's beats per ms measured
  * after the landing: it gates (both within 1.5 %) and takes the drift since phi0 out. NULL = done. */
 static const char *d2_lag1(int d, struct fol *f, unsigned i, double r1, double ref, int have_ref, long *lag)
@@ -592,12 +642,7 @@ static const char *d2_lag1(int d, struct fol *f, unsigned i, double r1, double r
      * to that phase for the run (up to 3 % of the run's time, about 40 ms in 1.3 s; under 0.5 % by ear: 6 ms). d39b took
      * the drift out from 1 to 1.5 %, from a rate measured after the landing; on the unit that was noise, and a drift term
      * from the median rate still walked off in the bench under load (busy core) */
-    double L = frac1(f->phi0 - (b1 - b2));
-    double c = L < 0.75 ? L : L - 1.0;                     /* no other figure: a stall only makes a deck late */
-    if (have_ref) {                                        /* else the whole-beat choice nearest the line or hold figure */
-        double rb = ref / l1, best = 9.0;
-        for (int k = -1; k <= 1; k++) { double x = L + k, e = x - rb < 0 ? rb - x : x - rb; if (e < best) { best = e; c = x; } }
-    }
+    double c = lag_beats(frac1(f->phi0 - (b1 - b2)), f->phi0 + f->landed_beats - (b1 - b2), have_ref, ref / l1, f->line_ok, f->landings);
     *lag = (long)(c * l1 + (c < 0 ? -0.5 : 0.5));
     return NULL;
 }
@@ -713,20 +758,20 @@ static void fol_step(int d, void *pe, void *pl)
         /* the open run's press whose grid size fits (within 0.5 s), or two of them: a waiting jump can land
          * and the next press land at once inside one 20 ms sample (bench replay of d38 run 1) */
         long best = dev, bestdiff = 22050;
-        int found = 0, nl = 1;
+        int found = 0, nl = 1, beats = 0;
         unsigned k0 = f->seen > FS_NP ? f->seen - FS_NP : 0;
         for (unsigned k = k0; k < f->seen; k++) {
             struct fpress *e = &g_press[d][k % FS_NP];
             if (e->t < f->t_first || !e->delta) continue;
             long diff = dev - e->delta;
             if (diff < 0) diff = -diff;
-            if (diff < bestdiff) { bestdiff = diff; best = e->delta; found = 1; nl = 1; }
+            if (diff < bestdiff) { bestdiff = diff; best = e->delta; found = 1; nl = 1; beats = e->n; }
             for (unsigned k2 = k + 1; k2 < f->seen; k2++) {
                 struct fpress *e2 = &g_press[d][k2 % FS_NP];
                 if (e2->t < f->t_first || !e2->delta) continue;
                 long d2 = dev - e->delta - e2->delta;
                 if (d2 < 0) d2 = -d2;
-                if (d2 < bestdiff) { bestdiff = d2; best = e->delta + e2->delta; found = 1; nl = 2; }
+                if (d2 < bestdiff) { bestdiff = d2; best = e->delta + e2->delta; found = 1; nl = 2; beats = e->n + e2->n; }
             }
         }
         if (!found) {
@@ -755,9 +800,9 @@ static void fol_step(int d, void *pe, void *pl)
                 f->anchored = 0; f->t_end = 0; f->k_ok = 0;
                 goto done;
             }
-            best = dev; nl = fit; f->line_ok = 0; f->unm = 1; g_far_unm++;
+            best = dev; nl = fit; beats = 64 * km; f->line_ok = 0; f->unm = 1; g_far_unm++;
         }
-        f->D += best;
+        f->D += best; f->landed_beats += beats;
         if (f->nsz < 4) f->sizes[f->nsz++] = best;
         f->landings += nl; f->t_land = now; f->p_land = p; f->nk = 0; f->stall_ms = -1;
         goto done;
@@ -882,24 +927,35 @@ done:
     f->last_t = now; f->last_p = p;
 }
 
+static int fs_active(void)
+{
+    int any = 0;
+    for (int d = 0; d < 2; d++) any |= g_j[d].bank3 == 4 || g_fol[d].run || g_np[d] != g_fol[d].seen;
+    return any;
+}
+
+static void fs_step(void)
+{
+    for (int d = 0; d < 2; d++) {
+        if (g_j[d].bank3 != 4 && !g_fol[d].run && g_np[d] == g_fol[d].seen) { g_fol[d].anchored = 0; g_fol[d].t_end = 0; g_fol[d].k_ok = 0; continue; }
+        void *pe, *pl = far_player(d, &pe);
+        if (pl) fol_step(d, pe, pl);
+    }
+}
+
+#ifndef RRM_JUMP_BENCH
 static void *fs_thread(void *arg)
 {
     (void)arg;
     rrm_thread_tag("JUMP", "rrm-jumpfs");
     for (;;) {
-        int any = 0;
-        for (int d = 0; d < 2; d++) any |= g_j[d].bank3 == 4 || g_fol[d].run || g_np[d] != g_fol[d].seen;
+        int any = fs_active();
         usleep(any ? 20 * 1000 : 100 * 1000);
-        if (!any) continue;
-        for (int d = 0; d < 2; d++) {
-            if (g_j[d].bank3 != 4 && !g_fol[d].run && g_np[d] == g_fol[d].seen) { g_fol[d].anchored = 0; g_fol[d].t_end = 0; g_fol[d].k_ok = 0; continue; }
-            void *pe, *pl = far_player(d, &pe);
-            if (!pl) continue;
-            fol_step(d, pe, pl);
-        }
+        if (any) fs_step();
     }
     return NULL;
 }
+#endif
 
 /* key thread: page 4 pad press through the stock path. 1 = jumped */
 static int far_stock(int d, int n)
@@ -1004,7 +1060,9 @@ static int jump_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
     if (id >= RRP_KEY_PAD1 && id <= RRP_KEY_PAD4) {
         int p = (int)(id - RRP_KEY_PAD1), take = 0;
         uint32_t inn = 0, dj = 0;
-        if (op == RRP_OP_DOWN && k->bank3) {
+        if (op == RRP_OP_DOWN && !g_shift[ch]) resume(d);
+        int bank = k->bank3;                               /* read once: a load seen by the poll thread can leave() meanwhile */
+        if (op == RRP_OP_DOWN && bank) {
             int page;
             const char *no = NULL;
             if (sct_busy(d, id)) no = "stems controls on this deck";
@@ -1014,7 +1072,7 @@ static int jump_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
         }
         if (!rrp_press(&k->own[p], op, take)) return 0;
         if (op == RRP_OP_DOWN) {
-            if (k->bank3 == 4) { int n = STEP[1][p]; char t[12]; snprintf(t, sizeof t, "JUMP %+d", n); if (g_far == 1 ? far_stock(d, n) : far_jump(d, n)) rrm_menu_readout_text(t); }
+            if (bank == 4) { int n = STEP[1][p]; char t[12]; jump_text(t, sizeof t, n); if (g_far == 1 ? far_stock(d, n) : far_jump(d, n)) rrm_menu_readout_text(t); }
             else do_jump(d, dj, STEP[0][p]);
         }
         return 1;
@@ -1024,11 +1082,12 @@ static int jump_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
             if (op == RRP_OP_UP || op == RRP_OP_CANCEL) k->own_key = 0;
             return 1;
         }
-        if (op != RRP_OP_DOWN) return 0;
-        if (sct_busy(d, id)) { leave(d, "stems controls on this deck"); return 0; }
-        if (k->bank3 == 4) { leave(d, "BEAT JUMP: the player goes to page 1"); return 0; }
-        if (k->bank3 == 3 && !g_far) { leave(d, "BEAT JUMP: the player goes to page 1 (no page 4)"); return 0; }
-        if (k->bank3 == 3) {                               /* page 3 -> page 4: kept as well */
+        if (op != RRP_OP_DOWN) { resume(d); return 0; }    /* the player has had the press by now */
+        if (sct_busy(d, id)) { leave(d, "stems controls on this deck"); k->ret = k->back != 0; return 0; }
+        int bank = k->bank3;                               /* read once, as for the pads */
+        if (bank == 4) { leave(d, "BEAT JUMP: the player goes to page 1"); return 0; }
+        if (bank == 3 && !g_far) { leave(d, "BEAT JUMP: the player goes to page 1 (no page 4)"); return 0; }
+        if (bank == 3) {                               /* page 3 -> page 4: kept as well */
             if (g_shift[ch]) { leave(d, "SHIFT + BEAT JUMP: passed to the player"); return 0; }
             k->own_key = 1;
             k->bank3 = 4;
@@ -1040,7 +1099,9 @@ static int jump_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
         if (g_shift[ch]) return 0;
         uint32_t inn;
         int page = 0;
-        if (deck_mode(d, &inn, &page) || page != 1) return 0;    /* page 1, or another mode: the player's press */
+        if (deck_mode(d, &inn, &page)) { k->ret = k->back != 0; return 0; }    /* another mode: the player's press */
+        k->ret = k->back = 0;                              /* in beat jump mode: this press turns the page */
+        if (page != 1) return 0;                           /* page 1: the player's press */
         k->own_key = 1;
         k->bank3 = 3;
         g_pages++;
@@ -1048,14 +1109,17 @@ static int jump_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
         rrm_log("JUMP deck %d page 3 on: pads -16 / +16 / -32 / +32 (BEAT JUMP kept; the player stays on page 2)", d + 1);
         return 1;
     }
-    if (op == RRP_OP_DOWN && k->bank3) {
-        if (id == RRP_KEY_HOTCUE || id == RRP_KEY_BEATLOOP || id == RRP_KEY_SLIPLOOP) leave(d, "another pad mode");
-        else if (id == RRP_KEY_LOAD) leave(d, "LOAD");
-    }
+    if (op != RRP_OP_DOWN) return 0;
+    if (id == RRP_KEY_HOTCUE || id == RRP_KEY_BEATLOOP || id == RRP_KEY_SLIPLOOP) {
+        k->ret = 0;
+        int bank = k->bank3;
+        if (bank) { if (g_remember) k->back = bank; leave(d, "another pad mode"); }
+    } else if (id == RRP_KEY_LOAD) { k->ret = k->back = 0; leave(d, "LOAD"); }
     return 0;
 }
 
-/* LED thread: BEAT JUMP blinks on page 3 (500 ms) and page 4 (1000 ms, d38) */
+/* LED thread: BEAT JUMP blinks evenly on page 3; on page 4 it flashes twice in every second, 120 ms at 0
+ * and at 240 ms (drawn refresh by refresh, as the stems heartbeat is) */
 typedef void (*fn_uiled)(void *player, void *ls);
 static void jump_led(void *player, void *ls)
 {
@@ -1063,7 +1127,8 @@ static void jump_led(void *player, void *ls)
     unsigned ch = *((volatile uint8_t *)player + UIP_CH);
     if (ch != 1 && ch != 2) return;
     int b = g_j[ch - 1].bank3;
-    if (b) sct_led(ls, LED_BEATJUMP, ch, 2, b == 4 ? 1000 : 500, 0);
+    if (b == 3) sct_led(ls, LED_BEATJUMP, ch, 2, 500, 0);
+    else if (b == 4) { long t = rrm_now_ms() % 1000; sct_led(ls, LED_BEATJUMP, ch, t < 120 || (t >= 240 && t < 360), 0, 0); }
 }
 static void h_led(void *player, void *ls)
 {
@@ -1089,6 +1154,16 @@ static void jump_poll(void)
 {
     static long last;
     static unsigned said;
+    static uint32_t seen_id[2]; static int seen_kind[2], seen_state[2], seen[2];
+    for (int d = 0; d < 2; d++) {                              /* any load, also through the browser: stock pages again */
+        uint32_t id = 0; int kind = 0; uint32_t st = 0;
+        if (rrp_deck_rec(d, &st, &kind, &id)) continue;
+        if (!seen[d]) { seen[d] = 1; seen_id[d] = id; seen_kind[d] = kind; seen_state[d] = (int)st; continue; }
+        if (id == seen_id[d] && kind == seen_kind[d] && (int)st == seen_state[d]) continue;
+        seen_id[d] = id; seen_kind[d] = kind; seen_state[d] = (int)st;
+        g_j[d].ret = g_j[d].back = 0;
+        if (g_j[d].bank3) leave(d, "track load");
+    }
     if (g_on) { led_install(); far_followup(); }
     long now = rrm_now_ms();
     if (!g_on || now - last < 600000) return;              /* a summary every 10 minutes, only when used */
@@ -1102,6 +1177,15 @@ static void jump_poll(void)
             g_far_drop, g_far_unm, g_far_rest, g_far_relag, g_flog_drop);
 }
 
+#ifdef RRM_JUMP_BENCH
+/* Drive the actual sampler and module poll from the timing harness. */
+__attribute__((visibility("default"))) void rrm_jump_bench_step(int poll)
+{
+    if (poll) jump_poll();
+    else if (g_far && fs_active()) fs_step();
+}
+#endif
+
 static int jump_init(void)
 {
     const uint32_t *w = (const uint32_t *)(uintptr_t)A_DJ_BEATJUMP;
@@ -1114,6 +1198,8 @@ static int jump_init(void)
     g_far = far_check() ? 2 : 0;
     if (g_far && stock_path_check()) g_far = 1;
     g_phase_on = rrm_cfg_on("jump_phase", 1);
+    g_remember = rrm_cfg_on("jump_remember", 1);
+#ifndef RRM_JUMP_BENCH
     if (g_far) {
         pthread_t th;
         pthread_attr_t at;
@@ -1123,10 +1209,12 @@ static int jump_init(void)
         else pthread_detach(th);
         pthread_attr_destroy(&at);
     }
+#endif
     rrm_onkey_subscribe(jump_key);
     g_on = 1;
-    rrm_log("JUMP ready: beat jump page 3 (-16 / +16 / -32 / +32) and page 4 (-64 / +64 / -128 / +128, %s) after page 2 on the BEAT JUMP button; readout %s; jump_phase %s",
-            g_far == 1 ? "stock path" : g_far == 2 ? "direct jump" : "off", rrm_menu_readout_ok() ? "on the MODS menu plane" : "off (menu not running)", g_phase_on ? "on" : "off");
+    rrm_log("JUMP ready: beat jump page 3 (-16 / +16 / -32 / +32) and page 4 (-64 / +64 / -128 / +128, %s) after page 2 on the BEAT JUMP button; readout %s; jump_phase %s; jump_remember %s",
+            g_far == 1 ? "stock path" : g_far == 2 ? "direct jump" : "off", rrm_menu_readout_ok() ? "on the MODS menu plane" : "off (menu not running)", g_phase_on ? "on" : "off",
+            g_remember ? "on" : "off");
     return 0;
 }
 
