@@ -408,7 +408,11 @@ int rrm_browse_running(void) { return g_running; }
 
 /* d30 step 10 (d): with stems = on, each library gets the track ids its stick's
  * CDJMODS/index.json lists (the stems mark in both browsers); with it off, they go. Every 2 s
- * (a setting change applies at the next mod stick insert, a library read at once). */
+ * (a setting change applies at the next mod stick insert, a library read at once). An index.json that is
+ * there but could not be read is tried again (3 times, 10 s apart: the stick is busiest right after the
+ * insert), so one read error does not cost the marks until the next insert. */
+#define STEMS_TRIES 3
+#define STEMS_AGAIN_MS 10000
 static void stems_follow(long now)
 {
     static long last;
@@ -419,22 +423,25 @@ static void stems_follow(long now)
         char dir[512]; struct lib *l;
         pthread_mutex_lock(&g_lib_mx);
         l = g_lib[i];
-        int need = l && want != l->stems_read;
+        int need = l && want != l->stems_read && (!want || now >= l->stems_at);
         if (need) memcpy(dir, l->dir, sizeof dir);
         pthread_mutex_unlock(&g_lib_mx);
         if (!need) continue;
         uint32_t *ids = NULL, n = 0; int sr = 0;
         if (want) sr = stm_index_ids(dir, &ids, &n);
-        uint32_t marked = 0;
+        uint32_t marked = 0; int again = 0;
         pthread_mutex_lock(&g_lib_mx);
         if (g_lib[i] == l) {
-            free(l->stems); l->stems = ids; l->nstems = n; l->stems_read = want; ids = NULL;
+            again = want && sr < 0 && l->stems_tries < STEMS_TRIES;
+            if (again) { l->stems_tries++; l->stems_at = now + STEMS_AGAIN_MS; }
+            else { l->stems_read = want; if (!want) { l->stems_tries = 0; l->stems_at = 0; } }
+            free(l->stems); l->stems = ids; l->nstems = n; ids = NULL;
             if (want) for (uint32_t k = 0; k < l->n; k++) marked += brw_lib_has_stems(l, l->t[k].id);
             g_lib_gen++;
         }
         pthread_mutex_unlock(&g_lib_mx);
         free(ids);
-        if (want && sr) rrm_log("BROWSE_STEMS %s: %s", dir, sr > 0 ? "index.json read" : "index.json refused (no stems marks)");
+        if (want && sr) rrm_log("BROWSE_STEMS %s: %s", dir, sr > 0 ? "index.json read" : again ? "index.json refused, tried again in 10 s" : "index.json refused (no stems marks)");
         if (want && sr > 0) rrm_log("BROWSE_STEMS %s: %u tracks have a stems bank listed", dir, marked);
     }
 }

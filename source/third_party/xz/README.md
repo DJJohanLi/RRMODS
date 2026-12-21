@@ -54,3 +54,6 @@ deleted.
 6. `0006-pdb-analyze-path.patch`: the track row's string 14, the analysis path
    (`/PIONEER/USBANLZ/.../ANLZ0000.DAT`), as `analyze_path`; optional (empty when it doesn't decode).
    Lets the 3-band open a track's analysis directly instead of walking every folder (d34).
+7. `0007-anlz-ppth-32bit-sizes.patch`: size checks in the PPTH reader that wrapped on the unit's
+   32-bit `size_t`; a damaged ANLZ0000.DAT could make it read outside the file's buffer.
+   **For upstream.**
