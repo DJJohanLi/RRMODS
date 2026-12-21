@@ -1,6 +1,6 @@
 ![RRMODS](images/rrmods-social-preview.png)
 
-# RRMODS v1.1.0 for the Pioneer XDJ-RR
+# RRMODS v1.1.1 for the Pioneer XDJ-RR
 
 **Features that were already in the XDJ-RR, switched on, plus a few new ones.** RRMODS runs from a
 USB stick, in RAM only. It doesn't install anything, and powering the unit off and on brings
@@ -47,7 +47,7 @@ along with a lot more.
 
 You need a USB stick formatted **FAT32**.
 
-1. Download [`RRMODS-v1.1.0.zip`](RRMODS-v1.1.0.zip) (also under [Releases](../../releases)) and unzip it.
+1. Download [`RRMODS-v1.1.1.zip`](RRMODS-v1.1.1.zip) (also under [Releases](../../releases)) and unzip it.
 2. Copy **`autoexec.bin`** and **`RRMODS.txt`** to the **root** of the stick, not into a folder.
    Your music can be on the same stick.
 3. Power on the XDJ-RR and wait until it has **fully booted**.
@@ -433,6 +433,6 @@ by David Reid (public domain / MIT-0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_
 ## License and source
 
 RRMODS is free software under the **GNU GPL v3.0 or later** ([LICENSE](LICENSE)). This repository
-holds the release, its documentation and the full source code of v1.1.0 in
+holds the release, its documentation and the full source code of v1.1.1 in
 [`source/`](source/) (see [source/README.md](source/README.md) for building). It contains no
 Pioneer / AlphaTheta firmware, code, keys or graphics.
