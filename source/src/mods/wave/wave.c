@@ -102,30 +102,40 @@ static int word(uint32_t a, uint32_t *v) { return safe_read(a, v, 4); }
 /* ------------------------------ published data ---------------------------- */
 struct prepared {
     uint32_t player, impl;
+    uint32_t gen;                     /* set by publish, never 0, never used twice: the overview cache's key */
     char path[512];
     struct xz_wave_load load;
     struct xz_layered_data data;
 };
 static struct prepared *volatile g_live[2];
 #define RETIRE_SLOTS 8
-static struct { struct prepared *p; long at; } g_retired[RETIRE_SLOTS];
+static struct { struct prepared *p; long at; int deck; } g_retired[RETIRE_SLOTS];
+/* Drawing threads inside live_get .. live_put, per deck. A reader counts itself in before it takes
+ * the pointer, and publish swaps the pointer before sweep looks at the count (all seq_cst), so a
+ * count of 0 after the swap means that nobody still holds the old copy. No lock on the draw path. */
+static volatile int g_using[2];
+static const struct prepared *live_get(unsigned deck) { __atomic_add_fetch(&g_using[deck], 1, __ATOMIC_SEQ_CST); return __atomic_load_n(&g_live[deck], __ATOMIC_SEQ_CST); }
+static void live_put(unsigned deck) { __atomic_sub_fetch(&g_using[deck], 1, __ATOMIC_SEQ_CST); }
 
 static void prepared_free(struct prepared *p) { if (p) { xz_wave_load_free(&p->load); free(p); } }
 static void sweep(long now)
 {
     for (int i = 0; i < RETIRE_SLOTS; i++)
-        if (g_retired[i].p && now - g_retired[i].at > 1500) { prepared_free(g_retired[i].p); g_retired[i].p = NULL; }
+        if (g_retired[i].p && now - g_retired[i].at > 1500 && !__atomic_load_n(&g_using[g_retired[i].deck], __ATOMIC_SEQ_CST)) { prepared_free(g_retired[i].p); g_retired[i].p = NULL; }
 }
-/* A replaced copy is freed only 1.5 s later: a column that picked it up has long finished. */
+/* A replaced copy is freed 1.5 s later at the earliest, and only while nothing draws that deck: a
+ * drawing thread that was held up for longer than that still has its data. Worker thread only. */
 static void publish(int deck, struct prepared *next)
 {
-    struct prepared *old = __atomic_exchange_n(&g_live[deck], next, __ATOMIC_ACQ_REL);
+    static uint32_t gen;
+    if (next) { if (!++gen) gen = 1; next->gen = gen; }
+    struct prepared *old = __atomic_exchange_n(&g_live[deck], next, __ATOMIC_SEQ_CST);
     if (!old) return;
     for (;;) {
         long now = rrm_now_ms();
         sweep(now);
         for (int i = 0; i < RETIRE_SLOTS; i++)
-            if (!g_retired[i].p) { g_retired[i].p = old; g_retired[i].at = now; return; }
+            if (!g_retired[i].p) { g_retired[i].p = old; g_retired[i].at = now; g_retired[i].deck = deck; return; }
         usleep(100 * 1000);
     }
 }
@@ -403,6 +413,20 @@ __attribute__((pcs("aapcs-vfp"))) static void column(unsigned deck, unsigned x, 
     long t2 = pf_us();
     g_pf_n++; g_pf_stock_us += (uint64_t)(t1 - t0); g_pf_band_us += (uint64_t)(t2 - t1);
 }
+/* the stock column redrawn from p; 0 = stock stays */
+static int column_draw(const struct prepared *p, unsigned deck, unsigned x, unsigned first, unsigned end)
+{
+    if (!p || x >= WIDTH || live_impl(p) != p->impl || first >= p->data.count) return 0;
+    uint16_t *px = *(uint16_t *volatile *)(uintptr_t)WV_PIXELS;
+    uint32_t own = *(volatile uint32_t *)(uintptr_t)(WV_ST + deck * 32 + 4);
+    if (!px || !own) return 0;
+    uint32_t base = *(volatile uint32_t *)(uintptr_t)own;
+    uint32_t recs = base ? *(volatile uint32_t *)(uintptr_t)(base + WV_FLAGS) : 0;
+    if (!recs) return 0;
+    uint8_t flags = *(volatile uint8_t *)(uintptr_t)(recs + first * 16 + 12);   /* stock just read it */
+    unsigned mono = *(volatile uint32_t *)(uintptr_t)(WV_MONO + deck * WV_MONO_STRIDE + 12) == 1;
+    return xz_layered_column(px, WIDTH, WIDTH, HEIGHT, x, CENTER(deck), EXTENT, &p->data, first, end, flags, mono, NULL);
+}
 __attribute__((pcs("aapcs-vfp"))) static void column_body(unsigned deck, unsigned x, unsigned first, unsigned end, float zoom)
 {
     if (deck & 0x100u) deck &= 0xffu; else g_stock(deck, x, first, end, zoom);
@@ -410,19 +434,8 @@ __attribute__((pcs("aapcs-vfp"))) static void column_body(unsigned deck, unsigne
     if (deck > 1) { g_bad++; return; }
     g_calls[deck]++;
     if (g_mode != 1) return;
-    const struct prepared *p = __atomic_load_n(&g_live[deck], __ATOMIC_ACQUIRE);
-    if (!p || x >= WIDTH || live_impl(p) != p->impl || first >= p->data.count) { g_stat_stock++; return; }
-    uint16_t *px = *(uint16_t *volatile *)(uintptr_t)WV_PIXELS;
-    uint32_t own = *(volatile uint32_t *)(uintptr_t)(WV_ST + deck * 32 + 4);
-    if (!px || !own) { g_stat_stock++; return; }
-    uint32_t base = *(volatile uint32_t *)(uintptr_t)own;
-    uint32_t recs = base ? *(volatile uint32_t *)(uintptr_t)(base + WV_FLAGS) : 0;
-    if (!recs) { g_stat_stock++; return; }
-    uint8_t flags = *(volatile uint8_t *)(uintptr_t)(recs + first * 16 + 12);   /* stock just read it */
-    unsigned mono = *(volatile uint32_t *)(uintptr_t)(WV_MONO + deck * WV_MONO_STRIDE + 12) == 1;
-    if (xz_layered_column(px, WIDTH, WIDTH, HEIGHT, x, CENTER(deck), EXTENT, &p->data, first, end, flags, mono, NULL))
-        g_stat_drawn++;
-    else g_stat_stock++;
+    if (column_draw(live_get(deck), deck, x, first, end)) g_stat_drawn++; else g_stat_stock++;
+    live_put(deck);
 }
 
 /* ------------------------- d27: bottom overview ----------------------------- */
@@ -430,7 +443,7 @@ typedef int (*unlock_fn)(void *win);
 static int g_ov_hooked;
 static volatile uint32_t g_ov_fills, g_ov_drawn, g_ov_bad;
 /* UI thread only: the 3-band picture of the published data, per deck */
-static struct { const struct prepared *p; uint16_t px[OV_H * OV_W]; uint8_t ok[OV_W]; } g_ov[2];
+static struct { uint32_t gen; uint16_t px[OV_H * OV_W]; uint8_t ok[OV_W]; } g_ov[2];
 
 static int cue_col(const uint16_t *px, unsigned pitch, int x)
 {
@@ -453,7 +466,7 @@ static void ov_build(int deck, const struct prepared *p)
         }
         g_ov[deck].ok[x] = 1;
     }
-    g_ov[deck].p = p;
+    g_ov[deck].gen = p->gen;
 }
 /* d28: a load is pending on this deck -- its reader changed (or went) and our data for it is not
  * in yet. For OV_PEND_MS from the change, or until the worker finds no analysis for it, the overview
@@ -483,10 +496,10 @@ static int ov_unlock(void *win, const uint8_t *sp)
         const uint32_t *w = (const uint32_t *)win;
         uint16_t *px = *(uint16_t *const *)(sp + OV_SP_PIXELS);
         uint32_t pitch = *(const uint32_t *)(sp + OV_SP_PITCH);
-        const struct prepared *p = __atomic_load_n(&g_live[deck], __ATOMIC_ACQUIRE);
+        const struct prepared *p = live_get(deck);
         if ((w[0] & 0xffff) != OV_W || (w[0] >> 16) != OV_H || !px || pitch < OV_W || pitch > 2048) g_ov_bad++;
         else if (p && live_impl(p) == p->impl && p->data.count >= OV_W) {
-            if (g_ov[deck].p != p) ov_build((int)deck, p);
+            if (g_ov[deck].gen != p->gen) ov_build((int)deck, p);
             for (int x = 0; x < OV_W; x++) {
                 if (!g_ov[deck].ok[x] || cue_col(px, pitch, x) || cue_col(px, pitch, x - 1) || cue_col(px, pitch, x + 1)) continue;
                 for (unsigned y = 0; y < OV_H; y++) px[y * pitch + (unsigned)x] = g_ov[deck].px[y * OV_W + (unsigned)x];
@@ -500,6 +513,7 @@ static int ov_unlock(void *win, const uint8_t *sp)
             }
             g_ov_blank++;
         }
+        live_put(deck);
     }
     return CALL(unlock_fn, DS_GR_UNLOCK)(win);
 }
