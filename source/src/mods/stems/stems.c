@@ -300,9 +300,11 @@ static void roles_tick(int d, long now)
     stc_roles(d, m); stc_prio(d, 0);
 }
 
+static volatile int g_go;                                /* worker: 0 wait, 1 run, -1 end (stems refused) */
 static void *worker(void *arg)
 {
     (void)arg;
+    if (!sct_wait_go(&g_go)) return NULL;
     rrm_thread_tag("stems", "rrm-stems");
     setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 10);
     worker_placement();
@@ -374,6 +376,7 @@ static inline uint32_t tls(void)
 static uint32_t h_stream(void *self, uint32_t pos, float *out, uint32_t n)
 {
     uint32_t r = g_orig(self, pos, out, n);
+    if (__atomic_load_n(&g_go, __ATOMIC_RELAXED) != 1) return r;   /* refused or not started: the hook only calls stock */
     uint32_t me = (uint32_t)(uintptr_t)self;
     int d = me == g_reader[0] ? 0 : me == g_reader[1] ? 1 : -1;
     if (d < 0 || !out || !n || n > 65536) return r;
@@ -662,6 +665,26 @@ static void st_poll(void)
     }
 }
 
+/* everything that can fail, the patches last: a refusal leaves none of the stems patches and no thread of
+ * ours. The shared KeyManager::onKey hook (core) can stay in: without the stems key handler it only calls
+ * stock and the other modules' handlers, as it does when another module installed it. */
+static int st_install(const rrm_patch *p, int n)
+{
+    pthread_t t; pthread_attr_t a;
+    __atomic_store_n(&g_go, 0, __ATOMIC_RELEASE);
+    pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 * 1024);
+    int rc = pthread_create(&t, &a, worker, NULL);
+    pthread_attr_destroy(&a);
+    if (rc) { rrm_log("STEMS refused: worker thread not started (%d)", rc); return -1; }
+    if (sct_init() != 0) { __atomic_store_n(&g_go, -1, __ATOMIC_RELEASE); return -1; }
+    if (rrm_onkey_install() != 0) {
+        rrm_log("STEMS refused: KeyManager::onKey not stock (the controls need it)");
+        sct_start(0); __atomic_store_n(&g_go, -1, __ATOMIC_RELEASE);
+        return -1;
+    }
+    return rrm_patch_all(p, n);
+}
+
 static int st_init(void)
 {
     if (rrm_cfg_on("stemprobe", 0)) {
@@ -675,14 +698,10 @@ static int st_init(void)
     };
     char m[160];
     if (rrm_cfg("stems_media", m, sizeof m) && m[0] == '/') snprintf(g_root, sizeof g_root, "%s", m);   /* bench */
-    pthread_t t; pthread_attr_t a;
-    pthread_attr_init(&a); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED); pthread_attr_setstacksize(&a, 256 * 1024);
-    int rc = pthread_create(&t, &a, worker, NULL);
-    pthread_attr_destroy(&a);
-    if (rc) { rrm_log("STEMS refused: worker thread not started (%d)", rc); return -1; }
-    if (rrm_onkey_install() != 0) { rrm_log("STEMS refused: KeyManager::onKey not stock (the controls need it)"); return -1; }
-    if (rrm_patch_all(p, 2) != 0) return -1;              /* the worker idles: no load is handed to it */
-    if (sct_init() != 0) return -1;                       /* LED hook idles until sct_init has run */
+    int ok = st_install(p, 2) == 0;
+    sct_start(ok);                                        /* the hooks idle until here: no bank, no controls */
+    __atomic_store_n(&g_go, ok ? 1 : -1, __ATOMIC_RELEASE);
+    if (!ok) return -1;
     rrm_log("STEMS on (d30 step 11): bank lookup at each load (index.json, 44.1 kHz FLAC / WAV banks), page cache %u pages per role + %u at each buffered cue and the slip playhead, timing check against the full mix, mix in getStreamAt (%s; all stems on = stock untouched), playing threads learned by name every 1 s; controls: hold BEAT LOOP %d ms = pads 1 vocal, 2 harmonics, 3 drums, 4 bypass", STC_SLOTS, STC_CUE_PAGES, smx_get_mode() == SMX_DIFF ? "diff: the player's mix minus the muted stems" : "sum", SCT_HOLD_MS);
     return 0;
 }

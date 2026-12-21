@@ -23,8 +23,12 @@
 
 /* patch entry for the stems module's patch group (ui::Player::checkLedStat) */
 rrm_patch sct_led_patch(void);
-/* init (after the patch group): key subscriber and the control thread. 0 = ok */
+/* init before the hooks: makes the control thread, which only waits. 0 = ok */
 int  sct_init(void);
+/* ok 1 (hooks in): key subscriber on, the control thread runs; 0 (refused): the thread ends */
+void sct_start(int ok);
+/* a thread made before the hooks waits here for *go: 1 = run (returns 1), -1 = end (returns 0) */
+int  sct_wait_go(const volatile int *go);
 /* stems worker: a bank is live on deck d (1) or gone (0) */
 void sct_bank(int d, int live);
 /* poll thread: a new track on deck d (mutes reset, stems mode left) */
