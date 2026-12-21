@@ -559,6 +559,15 @@
 #define WAV_VPTR           0x003a7640u           /* vtable for common::FileReadWav + 8 */
 #define WAV_D1             0x00036088u           /* ~FileReadWav() */
 #define WAV_D0             0x00036104u           /* deleting destructor */
+/* CODE: fileOpen stores an independently allocated PageBufferedInputStream at reader +4.
+ * WAV_D0/D1 clear that pointer and call the stream vtable's deleting destructor (+4)
+ * only if the pointer is non-null. PageBufferedInputStream owns its underlying stream
+ * and worker; its deleting destructor joins that worker and frees the stream object.
+ * The caller's locking/thread affinity is unconfirmed. */
+#define WAV_STREAM_OFF     4u
+#define STREAM_D0_SLOT    1u
+#define PAGE_STREAM_VPTR  0x003a7778u
+#define PAGE_STREAM_D0    0x00036900u
 #define WAV_TYPEINFO       0x003a7678u
 
 /* ---- Modern PLAY (d21): stock UiGetPlayTime 0x000dec90 -> ui::StatWatcher::getPlayTime ----
