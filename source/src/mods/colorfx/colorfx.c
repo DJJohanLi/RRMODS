@@ -86,9 +86,11 @@ typedef struct cfx_obj {
     volatile float bpm;        /* Filter Echo, Gate/Comp, Sweep (d25 bank 4: Tremolo, Zip): deck BPM from the poll thread (0 = none yet) */
     /* audio-thread statistics (single writer; read by the poll thread) */
     volatile uint32_t blocks, frames, inits, max_us;
+    volatile uint32_t timed;   /* blocks with the clock on: one in CFX_TIME_EVERY, ns and max_us are theirs */
+    uint32_t until;            /* audio thread: blocks until the next timed one */
     volatile uint64_t ns;
     volatile int32_t nmin, nmax;
-    uint32_t last_blocks, last_frames;  /* poll thread only */
+    uint32_t last_blocks, last_frames, last_timed;  /* poll thread only */
     uint64_t last_ns;
 } cfx_obj;
 
@@ -96,6 +98,10 @@ _Static_assert(offsetof(cfx_obj, fs) == 4 && offsetof(cfx_obj, nsamples) == 12 &
                offsetof(cfx_obj, color) == 16 && offsetof(cfx_obj, status) == 24 &&
                offsetof(cfx_obj, kind) == 32, "cfx_obj must start like SoundColorFx");
 
+/* The clock is a raw system call, twice per block and deck. One block in 17 is enough for the CFX_CPU line
+ * (about 200 of 3,445 blocks in 5 s at 64 frames); 17 is odd, so that the timed blocks do not keep step
+ * with work done every 2nd, 4th ... block. */
+#define CFX_TIME_EVERY 17
 static int64_t cfx_now_ns(void)
 {
     struct { int32_t sec, nsec; } ts = {0, 0};
@@ -152,7 +158,9 @@ static void cfx_m_initialize(cfx_obj *o)
 static void cfx_m_execute(cfx_obj *o, const float *in, float *out, int n)
 {
     if (n <= 0) return;
-    int64_t t0 = cfx_now_ns();
+    int timed = o->until == 0;                       /* also the first block */
+    int64_t t0 = timed ? cfx_now_ns() : 0;
+    o->until = timed ? CFX_TIME_EVERY - 1 : o->until - 1;
     float p = rrm_param_amount(), c = o->color;      /* PARAMETER (AUX knob, switch OFF); COLOR as stored */
     switch (o->kind) {
     case CFXK_CRUSH:  cfx_crush_set(&o->u.crush, c); cfx_crush_param(&o->u.crush, p, 0); cfx_crush_process(&o->u.crush, in, out, n); break;
@@ -176,11 +184,14 @@ static void cfx_m_execute(cfx_obj *o, const float *in, float *out, int n)
     default:          memmove(out, in, (size_t)n * 2 * sizeof(float));
     }
     if (o->kind && in != out) rrm_fxeq_apply(o, in, out, n);   /* FX EQ (mic knobs, mic OFF) */
-    int64_t dt = cfx_now_ns() - t0;
-    if (dt < 0) dt = 0;
-    o->ns += (uint64_t)dt;
-    uint32_t us = (uint32_t)(dt / 1000);
-    if (us > o->max_us) o->max_us = us;
+    if (timed) {
+        int64_t dt = cfx_now_ns() - t0;
+        if (dt < 0) dt = 0;
+        o->ns += (uint64_t)dt;
+        uint32_t us = (uint32_t)(dt / 1000);
+        if (us > o->max_us) o->max_us = us;
+        o->timed++;
+    }
     if (o->blocks == 0 || n < o->nmin) o->nmin = n;
     if (n > o->nmax) o->nmax = n;
     o->frames += (uint32_t)n;
@@ -665,8 +676,10 @@ static void cfx_poll(void)
             uint32_t b = o->blocks, f = o->frames; uint64_t ns = o->ns;
             uint32_t db = b - o->last_blocks, df = f - o->last_frames;
             uint64_t dns = ns - o->last_ns;
-            o->last_blocks = b; o->last_frames = f; o->last_ns = ns;
+            uint32_t tm = o->timed, dt = tm - o->last_timed;
+            o->last_blocks = b; o->last_frames = f; o->last_ns = ns; o->last_timed = tm;
             if (!db) continue;
+            double avg = dt ? (double)dns / dt : 0.0;        /* ns per timed block; the load is that for every block */
             double audio_ns = (double)df * 1e9 / (o->fs > 0 ? o->fs : 44100);
             char ex[48] = "";
             if (cfx_kind_bpm(o->kind)) snprintf(ex, sizeof ex, " bpm=%.1f", (double)o->bpm);
@@ -675,9 +688,9 @@ static void cfx_poll(void)
                 snprintf(ex + strlen(ex), sizeof ex - strlen(ex), " hits=%u", h);
             }
             if (o->kind == CFXK_NOISEP) snprintf(ex, sizeof ex, " trim=%.4f", (double)cfx_trim_gain(o));
-            logmsg("CFX_CPU %s id=%d blocks=%u frames=%u avg=%.1fus max=%uus n=%d..%d load=%.2f%% inits=%u color=%.3f%s",
-                   CFX_KINDNAME[o->kind], o->ch, db, df, dns / 1000.0 / db, o->max_us, o->nmin, o->nmax,
-                   audio_ns > 0 ? 100.0 * (double)dns / audio_ns : 0.0, o->inits, (double)o->color, ex);
+            logmsg("CFX_CPU %s id=%d blocks=%u frames=%u timed=%u avg=%.1fus max=%uus n=%d..%d load=%.2f%% inits=%u color=%.3f%s",
+                   CFX_KINDNAME[o->kind], o->ch, db, df, dt, avg / 1000.0, o->max_us, o->nmin, o->nmax,
+                   audio_ns > 0 ? 100.0 * avg * db / audio_ns : 0.0, o->inits, (double)o->color, ex);
             o->max_us = 0;
         }
     }
