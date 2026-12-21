@@ -47,6 +47,15 @@ static volatile uint32_t g_knob_bits, g_tgt, g_nev, g_bad;
 static volatile uint32_t g_inj, g_live_blocks, g_resets;
 static float g_ceil_db = -6.0f, g_fc = RISER_FC;
 
+/* MIC LEVEL source. The onEv_Trim hook (below) never fired for the physical MIC LEVEL pot on the
+ * unit (no RISER_KNOB in the first hardware run, PR #10), so the knob is read straight from the
+ * MicChannel's TRIM word at +192 -- the ADC value, updated whether the MIC switch is on or off.
+ * *unconfirmed* that +192 of the MicChannel is the physical LEVEL knob; riser_debug logs it so a
+ * hardware run shows it. riser_knob = hook falls back to the old event hook. */
+static void *g_micch;                              /* MicChannel object, found once */
+static int g_use_ch = 1, g_dbg;                    /* riser_knob = channel (default) / hook; riser_debug */
+static uint32_t g_chan_last; static int g_chan_base;
+
 /* --------------------------------- audio --------------------------------- */
 static void inject(float *music, int n)
 {
@@ -99,6 +108,20 @@ static int cfg_int(const char *key, int def, int lo, int hi)
 static int read_mic(void) { void *dj = rrm_dj(); return dj ? CALL(fn_getvalid, DJIF_GETVALID)(dj, DJ_CH_MIC) : -1; }
 static int read_sel(void) { void *dj = rrm_dj(); return dj ? CALL(fn_getsel, A_DJ_GETBFXSEL)(dj) : -1; }
 
+/* The MicChannel, found by walking the MixerEngine channel vector for its vptr (as colorfx does
+ * for the deck channels). Its TRIM at +192 is the MIC LEVEL. Retries until the engine is up. */
+static void *find_micch(void)
+{
+    if (g_micch) return g_micch;
+    void *me = *(void **)(uintptr_t)A_ME_SINGLETON;
+    if (!me) return NULL;
+    void **b = *(void ***)me, **e = *(void ***)((char *)me + 4);
+    if (!b || e < b || e - b > 16) return NULL;
+    for (void **p = b; p < e; p++)
+        if (*p && U32(*p, 0) == MICCH_VPTR) { g_micch = *p; break; }
+    return g_micch;
+}
+
 /* --------------------------------- module -------------------------------- */
 static int riser_init_mod(void)
 {
@@ -111,6 +134,9 @@ static int riser_init_mod(void)
     g_ceil_db = (float)cfg_int("riser_db", -6, -30, -1);
     g_sel_master = cfg_int("riser_sel", RISER_SEL_MASTER, 0, 15);
     g_fc = (float)cfg_int("riser_hz", (int)RISER_FC, 300, 16000);
+    { char v[24];
+      if (rrm_cfg("riser_knob", v, sizeof v) && (v[0] == 'h' || v[0] == 'H')) g_use_ch = 0;   /* "hook" */
+      g_dbg = rrm_cfg("riser_debug", v, sizeof v) && (v[0] == 'o' || v[0] == 'O' || v[0] == '1' || v[0] == 't' || v[0] == 'T'); }
     riser_init_fc(&g_r, RISER_FS, g_ceil_db, g_fc, g_mem, RISER_MEM);
     if (rrm_bfx_install() != 0 || !rrm_bfx_op_hooked()) {
         logmsg("RISER_REFUSED Beat FX block hook not available -- MIC LEVEL as stock"); return -1;
@@ -125,6 +151,8 @@ static int riser_init_mod(void)
     logmsg("RISER_READY MIC LEVEL (MIC OFF, Beat FX on MASTER = select %d) = noise wash volume into the master, ceiling %.0f dBFS, "
            "low-cut %.0f Hz, hall max; now mic %s, Beat FX select %d; turn MIC LEVEL to zero once to start", g_sel_master, (double)g_ceil_db, (double)g_fc,
            g_mic_off ? "OFF" : "on", g_sel);
+    logmsg("RISER_KNOBSRC %s; MicChannel %s", g_use_ch ? "MicChannel TRIM +192 (*unconfirmed*), hook as a fallback" : "onEv_Trim hook",
+           find_micch() ? "found" : "not found yet (the poll thread retries)");
     return 0;
 }
 
@@ -135,6 +163,23 @@ static void riser_poll(void)
     static long last_knob_ms, last_stat_ms;
     static uint32_t last_live, last_clip, last_resets;
     long now = rrm_now_ms();
+    if (g_use_ch) {                                     /* MIC LEVEL from the MicChannel TRIM (+192) */
+        void *mc = find_micch();
+        if (mc) {
+            float f = *(const volatile float *)((char *)mc + IC_TRIM);
+            uint32_t fb; memcpy(&fb, &f, 4);
+            if (!g_chan_base) {                         /* first read = baseline, not a move */
+                g_chan_last = fb; g_chan_base = 1;
+                if (g_dbg) logmsg("RISER_DBG MicChannel %p TRIM(+%d) baseline %.3f", mc, (int)IC_TRIM, (double)f);
+            } else if (fb != g_chan_last) {             /* the pot moved: synthesise a knob event */
+                g_chan_last = fb;
+                if (f >= 0.0f && f <= 1.0f) {
+                    g_knob_bits = fb; g_known = 1; g_nev++; publish();
+                    if (g_dbg) logmsg("RISER_DBG MicChannel TRIM moved -> %.3f", (double)f);
+                } else g_bad++;
+            }
+        }
+    }
     int mic = read_mic(), sel = read_sel();
     int off = mic == 0;
     if (off != g_mic_off || sel != g_sel) {
