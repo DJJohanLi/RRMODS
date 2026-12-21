@@ -501,6 +501,8 @@
 #define KEYS_REC_N         548u
 #define KEYS_SEM_VAR       0x01e2ab14u           /* .bss: the semaphore id          */
 #define KEYS_POL_SEM       0x0013ef74u           /* pol_sem(id): 0 taken, -50 busy  */
+/* the browse task writes the list rows (KEYS_BRW_LINE) without this semaphore, and fills some rows from a path
+ * the DsqlKey_GetName hook does not see (issue #1): both *unconfirmed*, from the bench and the issue report. */
 #define KEYS_PS_W0         0xe3a01000u           /* mov r1, #0                      */
 #define KEYS_PS_W1         0xeaffffc7u           /* b twai_sem 0x13ee9c             */
 #define KEYS_SIG_SEM       0x0013ee2cu           /* sig_sem(id)                     */
