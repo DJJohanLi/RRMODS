@@ -13,11 +13,20 @@ static pthread_mutex_t g_logmx = PTHREAD_MUTEX_INITIALIZER;
 
 /* Raw ARM EABI clock_gettime (nr 263, 32-bit timespec): avoids the time64
  * symbol redirects of modern headers, which glibc 2.13 on the device lacks. */
+#ifdef RRM_JUMP_BENCH
+/* Only the separate timing-test library has an externally driven clock. */
+static long bench_ms = 1000000;
+__attribute__((visibility("default"))) void rrm_jump_bench_time(long ms) { bench_ms = ms; }
+#endif
 long rrm_now_ms(void)
 {
+#ifdef RRM_JUMP_BENCH
+    return bench_ms;
+#else
     struct { int32_t sec, nsec; } ts = {0, 0};
     syscall(263, 1 /* CLOCK_MONOTONIC */, &ts);
     return (long)ts.sec * 1000L + ts.nsec / 1000000L;
+#endif
 }
 
 void rrm_log(const char *fmt, ...)
@@ -369,10 +378,12 @@ __attribute__((constructor)) static void rrm_init(void)
     }
     rrm_log("CORE_READY");
     g_core_ready = 1;
+#ifndef RRM_JUMP_BENCH
     pthread_t th;
     pthread_attr_t at;
     pthread_attr_init(&at);
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     pthread_create(&th, &at, poll_thread, NULL);
+#endif
     (void)any;
 }

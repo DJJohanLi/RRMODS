@@ -517,10 +517,18 @@ typedef struct { uint32_t vt; int fd; int64_t len; } fstream;
 static int64_t fs_len(fstream *s) { return s->len; }
 static int fs_read(fstream *s, void *b, int n) { int r = (int)read(s->fd, b, n); return r < 0 ? 0 : r; }
 static int fs_set(fstream *s, int64_t p) { return lseek(s->fd, (off_t)p, SEEK_SET) == (off_t)p; }
-static uint32_t fs_vt[32];
-static volatile int g_wav_d1, g_wav_d0;
-static void s_wav_d1(void *o) { (void)o; g_wav_d1++; }
-static void s_wav_d0(void *o) { (void)o; g_wav_d0++; }
+static uint32_t *fs_vt = (uint32_t *)(uintptr_t)0x3a7778;
+static volatile int g_wav_d1, g_wav_d0, g_fs_d0;
+static void fs_delete(fstream *s) { close(s->fd); free(s); __atomic_add_fetch(&g_fs_d0, 1, __ATOMIC_SEQ_CST); }
+static void s_wav_stream_delete(void *o)
+{
+    fstream **slot = (fstream **)((char *)o + 4);
+    fstream *s = *slot;
+    *slot = NULL;
+    if (s) fs_delete(s);
+}
+static void s_wav_d1(void *o) { s_wav_stream_delete(o); g_wav_d1++; }
+static void s_wav_d0(void *o) { s_wav_stream_delete(o); g_wav_d0++; }
 /* AbstractFileReader::fileOpen stand-in: open the stream at +4, call analyze (vtable entry 2) */
 static int s_fileopen(void *rd, const void *track)
 {
@@ -530,6 +538,7 @@ static int s_fileopen(void *rd, const void *track)
     *(uint32_t *)((char *)rd + 4) = (uint32_t)(uintptr_t)s;
     typedef int (*an)(void *, const void *);
     int ok = ((an)(uintptr_t)(*(uint32_t **)rd)[2])(rd, (const char *)track + 816);
+    if (!ok) s_wav_stream_delete(rd);
     return ok ? 0 : -1;
 }
 static int s_wav_analyze(void *rd, const void *v) { (void)rd; (void)v; return 1; }
@@ -711,6 +720,7 @@ static void fxtime_engine(void)
 #include "harness_jump.c"                                      /* d35: beat jump page 3 */
 #include "harness_keys.c"                                      /* d36: decks and the KEY category follow the notation */
 #include "harness_pmwatch.c"                                    /* d42: read-only standby diagnostic */
+#include "harness_fixes.c"                                      /* the stability fixes after v1.1.0 */
 #include "harness_mixer.c"                                      /* d40: channel EQ, Beat FX on MIC / AUX, mic peaks */
 #include "harness_brwstems.c"                                  /* d30 step 10 (d): the stems mark in the MODS browser */                                  /* d30 step 10 (stemsbank: the mix checks) */
 
@@ -782,6 +792,7 @@ int main(int argc, char **argv)
         fails = 0;                                       /* the global: the included checks (harness_stems*.c) count too */
         if (!strncmp(mode, "screen", 6)) return screen_mode(mode);       /* d31 (harness_screen.c) */
         if (!strncmp(mode, "pmwatch", 7)) return pmwatch_mode(mode);      /* d42 (harness_pmwatch.c) */
+        if (!strcmp(mode, "stems_led_refused")) return fix_mode(mode);    /* (harness_fixes.c) */
         if (!strcmp(mode, "prof")) return prof_mode();                    /* d34 (harness_prof.c) */
         if (!strncmp(mode, "jump", 4)) return jump_mode(mode);           /* d35 (harness_jump.c) */
         if (!strcmp(mode, "keys_deck") || !strcmp(mode, "keys_live_off")) return keys_deck_mode(mode);   /* d36 (harness_keys.c) */
@@ -1627,6 +1638,7 @@ int main(int argc, char **argv)
             static const uint32_t WV[10] = { 0, 0x3a7678, 0x36088, 0x36104, 0x35cd8, 0x359a0, 0x2db30, 0x2db34, 0x36230, 0x2db38 };
             for (int i = 0; i < 10; i++) W32(0x3a7638 + 4 * i) = WV[i];
             stub(0x36088, s_wav_d1); stub(0x36104, s_wav_d0); stub(0x35cd8, s_wav_analyze);
+            stub(0x36900, (void *)fs_delete); fs_vt[1] = 0x36900;
             fs_vt[2] = (uint32_t)(uintptr_t)fs_len; fs_vt[4] = (uint32_t)(uintptr_t)fs_read; fs_vt[23] = (uint32_t)(uintptr_t)fs_set;
             SETCFG("rrfx = on\nflac = on\n");
             if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
@@ -1708,6 +1720,7 @@ int main(int argc, char **argv)
               *(uint32_t *)rd = 0x3a7640; strcpy((char *)track, "t44.wav");
               ((fof)(uintptr_t)0x2ec34)(rd, track);
               MCHECK(*(uint32_t *)rd == 0x3a7640 && LOGF("LOAD .wav source 0"), "L13 a WAV load is left exactly as stock (logged once)"); }
+            fx_flac();                                                        /* (harness_fixes.c) */
             /* d15: folder browsing reads title / length of a .flac through the WAV parser's slot */
             { typedef int (*waf)(void *, uint8_t *);
               static uint8_t info[2048]; uint32_t ctx[8] = { 0 };
@@ -1853,6 +1866,7 @@ int main(int argc, char **argv)
                   __builtin___clear_cache((char *)0x224f30, (char *)0x225190);
                   stub(0x1565e8, s_unlock);
                   for (int d = 0; d < 2; d++) { win[d][0] = 300u | 34u << 16; W32(0x1871310 + d * 4) = (uint32_t)(uintptr_t)win[d]; } }
+                fx_wave_files();
                 if (x3) {                           /* the export's analysis path for Alpha Night; beta's names another track */
                     write_anlz("/dev/shm/rrmods/wmedia/usb1/sda/PIONEER/USBANLZ/P009/00000101", "/Contents/Alpha Night.mp3", 1900);
                     pdb_anlz[0] = "/PIONEER/USBANLZ/P009/00000101/ANLZ0000.DAT"; pdb_anlz[1] = "/PIONEER/USBANLZ/P002/00000012/ANLZ0000.DAT";
@@ -1928,6 +1942,7 @@ int main(int argc, char **argv)
                 MCHECK(ov[33 * 320 + 10] != 0x1234 && ov[33 * 320 + 10] != 0, "V7 ... then 3-band (no stock in between)");
                 ro[1][1] = (uint32_t)(uintptr_t)other; OVFILL(1); ro[1][1] = (uint32_t)(uintptr_t)impl[1]; OVFILL(1);
                 MCHECK(ov[33 * 320 + 10] == 0x1234, "V8 d28: deck 2 back to its track without analysis: stock at once (the worker found none)");
+                if (!x3) fx_wave(&ro[0][1], ov, &ovwin, win[0]);                  /* (harness_fixes.c) */
                 #define WLOG(pat) (system("grep -q '" pat "' /dev/shm/rrmods/rrmods.log") == 0)
                 #define WCOUNT(pat) ((int)(system("exit $(grep -c '" pat "' /dev/shm/rrmods/rrmods.log)") >> 8))
                 if (x3) {
@@ -2780,6 +2795,7 @@ int main(int argc, char **argv)
             MCHECK(stock, "M2 one Beat FX slot not stock: rrfx refuses, the other 6 slots untouched");
             MCHECK(system("grep -q 'PATCH_GROUP_REFUSED MasterInnards::onEv_BeatFxBeat' /dev/shm/rrmods/rrmods.log") == 0 &&
                    system("grep -q 'MODULE rrfx REFUSED' /dev/shm/rrmods/rrmods.log") == 0, "M2 log names the slot and MODULE rrfx REFUSED");
+            fx_rrfx_refused(mixer);
         }
         MCHECK(SLOT(0, 4) != STOCK(0, 4) && SLOT(1, 4) != STOCK(1, 4) &&
                system("grep -q 'CFX_INSTALLED ch=1 id=1 slot=pitch -> CRUSH' /dev/shm/rrmods/rrmods.log") == 0,
@@ -2912,6 +2928,9 @@ int main(int argc, char **argv)
     v_type(mi, 3); trace[0] = 0;
     KEY(R, 0); KEY(R, 2);
     expect("G7 switch cancels select mode (stub switch leaves code60)", "ORIG_beat(1,code60=0);");
+    v_type(mi, 1); KEY(L, 0); usleep(30000); KEY(R, 0); usleep(600000); v_type(mi, 3); usleep(900000); KEY(L, 2); KEY(R, 2); trace[0] = 0;
+    KEY(R, 0); KEY(R, 2);
+    expect("G7b switch moved while both arrows are held: no select mode on release", "ORIG_beat(1,code60=0);");
     /* G8: 1.3 s hold now enters select mode (HOLD_MS 1200) */
     v_type(mi, 1); mi[15] = 1; ((uint8_t *)mi)[68] = 1; trace[0] = 0;
     KEY(L, 0); usleep(4000); KEY(R, 0); usleep(1300000); KEY(L, 2); KEY(R, 2);
@@ -2994,6 +3013,7 @@ int main(int argc, char **argv)
     usleep(5500000);
     CHECK(system("grep -q 'CFX_CPU CRUSH id=0 blocks=' /dev/shm/rrmods/rrmods.log") == 0, "C5 CPU report logged for CH1");
     CHECK(system("grep -q 'CFX_CPU CRUSH id=1' /dev/shm/rrmods/rrmods.log") != 0, "C5 no CPU report for CH2 (never ran)");
+    CHECK(system("grep -q -E 'CFX_CPU CRUSH id=0 blocks=.* timed=[1-9][0-9]* avg=' /dev/shm/rrmods/rrmods.log") == 0, "C5b one block in 17 timed");
     /* remove the file: stock pointers back; CH1 keeps playing its object until switched */
     CFXOFF();
     CHECK(SLOT(0, 4) == STOCK(0, 4) && SLOT(1, 4) == STOCK(1, 4), "C6 file removed: both Pitch slots stock again");

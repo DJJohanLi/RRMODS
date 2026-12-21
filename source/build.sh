@@ -60,6 +60,8 @@ $CC -shared -nostdlib -o "$B/$LIB" "$CB" $OBJS "$CE" \
 # Nothing of ours may be exported into rbp's symbol namespace.
 EXP=$(arm-linux-gnueabi-objdump -T "$B/$LIB" | awk '$2 ~ /g/ && !/UND/ {print $NF}' | grep -v -E '^(_init|_fini|__bss_start|_edata|_end)$' || true)
 [ -z "$EXP" ] || { echo "EXPORTED SYMBOLS (must be none): $EXP"; exit 1; }
+# The test-only timing hooks (-DRRM_JUMP_BENCH, tests' rrmods_jump_bench.so) must never reach the device library.
+if grep -q -a 'rrm_jump_bench' "$B/$LIB"; then echo "TEST HOOKS IN THE DEVICE LIBRARY: rrm_jump_bench"; exit 1; fi
 
 # Check required imports and versions against the device runtime. The dynamic
 # linker provides __tls_get_addr for the XZ sources' thread-local state.
@@ -92,6 +94,8 @@ grep -q 'RESULT ALL_PASS' "$B/test/cfx_result.txt"
 echo "cfx_test: ALL_PASS ($(grep -c '^PASS' "$B/test/cfx_result.txt") checks)"
 sh tests/loader_logdir_test.sh > "$B/test/loader_logdir.txt" 2>&1 || { cat "$B/test/loader_logdir.txt"; echo "loader_logdir_test FAILED"; exit 1; }
 echo "loader_logdir_test: ALL_PASS ($(grep -c '^PASS' "$B/test/loader_logdir.txt") checks)"
+sh tests/loader_sync_test.sh > "$B/test/loader_sync.txt" 2>&1 || { cat "$B/test/loader_sync.txt"; echo "loader_sync_test FAILED"; exit 1; }
+echo "loader_sync_test: ALL_PASS ($(grep -c '^PASS' "$B/test/loader_sync.txt") checks)"
 
 # 2a2. d30 stems page cache (bank lookup + cache, real FLAC pages from ffmpeg) under qemu.
 $CC $FPU -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-result -include src/core/compat_time.h -DSTC_BEHIND=4 -DSTC_AHEAD=7 -o "$B/test/stemcache_test" \
@@ -131,8 +135,22 @@ cp "$B/$LIB" "$B/test/"
     || { cat "$B/test/harness_result.txt"; exit 1; }
 grep -q 'RESULT ALL_PASS' "$B/test/harness_result.txt"
 echo "harness: ALL_PASS ($(grep -c '^PASS' "$B/test/harness_result.txt") checks)"
-# d39c: the two long replays (about 4 min each) first, so they run beside the short modes
-MODES="pmwatch pmwatch_refused jump_replay2 jump_replay3 mixer mixer_refused mixer_badtab mixer_badword mixer_badiso param param_refused rrfx_off rrfx_refused ledtest ledtest_refused banks observe menu menu_refused wave wave_refused wave3 fxeq keys keys_camelot keys_openkey beatx beatx_refused flac browse fb1 cpu menu_pm_refused slipprobe slipprobe_refused slip slip_refused deck fxtime fxtime_refused splash stems stems_refused stemsbank stemsctl stemsbank_probe screen screen_refused wave3x wave3i prof jump jump_refused jump_far_refused jump_far_direct jump_replay keys_deck keys_live_off"   # modules stay independent
+# Timing checks use the same ARM module code with a harness-driven clock and sampler.
+# This separate library is never packaged, and the device library above still has no exports.
+for s in src/core/rrm_core.c src/mods/jump/jump.c; do
+    $CC $FPU -O2 -fPIC -fvisibility=hidden -DRRM_JUMP_BENCH -I"$B/xz" \
+        -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
+        -Wall -Wextra -Wno-unused-parameter -c "$s" -o "$B/$(basename "$s" .c)_bench.o"
+done
+BENCH_OBJS=""
+for o in $OBJS; do
+    case "$o" in "$B/rrm_core.o"|"$B/jump.o") o="${o%.o}_bench.o";; esac
+    BENCH_OBJS="$BENCH_OBJS $o"
+done
+$CC -shared -nostdlib -o "$B/test/rrmods_jump_bench.so" "$CB" $BENCH_OBJS "$CE" \
+    -L"$B/linklibs" -Wl,-rpath-link,"$B/linklibs" -lc -lpthread -lm -lgcc -Wl,--hash-style=sysv
+# Run the long replays beside the other modes. They use a simulated clock by default.
+MODES="pmwatch pmwatch_refused jump_replay2 jump_replay3 mixer mixer_refused mixer_badtab mixer_badword mixer_badiso param param_refused rrfx_off rrfx_refused ledtest ledtest_refused banks observe menu menu_refused wave wave_refused wave3 fxeq keys keys_camelot keys_openkey beatx beatx_refused flac browse fb1 cpu menu_pm_refused slipprobe slipprobe_refused slip slip_refused deck fxtime fxtime_refused splash stems stems_refused stemsbank stemsctl stemsbank_probe screen screen_refused wave3x wave3i prof jump jump_timing jump_refused jump_far_refused jump_far_direct jump_replay keys_deck keys_live_off stems_led_refused"   # modules stay independent
 # d30 step 11: the modes run side by side (BENCH_JOBS at a time, default 4), each with its own
 # /dev/shm and its own copy of the test folder (tools/bench_mode.sh); results print in list order.
 # BENCH_JOBS=1, or a host without unshare / mount rights, runs them one after another as before.

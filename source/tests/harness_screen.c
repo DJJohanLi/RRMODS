@@ -140,7 +140,9 @@ static int screen_mode(const char *mode)
     sc_draw_ms = 55; sc_wait_frames(6); sc_draw_ms = 2;
     usleep(1700000);
     system("grep SCREEN_STAT /dev/shm/rrmods/rrmods.log | tail -2");
-    MCHECK(SLOG("SCREEN_STAT [0-9]+ s: [0-9]+ frames = [0-9]+\\.[0-9]/s, draw avg [0-9]+\\.[0-9] ms max 5[0-9]\\.[0-9] ms, [1-9][0-9]* over 50 ms; playhead LEFT") && !SLOG("gaps"),
+    /* SC6: 55 ms is drawn into a frame. The emulator adds a few ms of its own; 50 to 64.9 ms still
+     * proves the frame was measured and that no 100 ms sleep was added. */
+    MCHECK(SLOG("SCREEN_STAT [0-9]+ s: [0-9]+ frames = [0-9]+\\.[0-9]/s, draw avg [0-9]+\\.[0-9] ms max (5[0-9]|6[0-4])\\.[0-9] ms, [1-9][0-9]* over 50 ms; playhead LEFT") && !SLOG("gaps"),
            "SC6 SCREEN_STAT measures the GUI frame (draw time, frames over 50 ms); nothing is added to the frame");
     /* the MODS menu: Screen page */
     typedef int (*okf)(void *, void *);
