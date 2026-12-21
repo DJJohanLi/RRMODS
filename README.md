@@ -223,11 +223,15 @@ page 2 for **page 3**: pads −16 / +16 / −32 / +32 beats. Press it on page 3 
 −64 / +64 / −128 / +128. Press it on page 4 to go back to page 1. Left pads jump back, right pads
 forward.
 
-The screen shows the page (`PAGE 3`) and each jump (`JUMP −16`) on the MODS menu readout; the
-BEAT JUMP LED blinks on page 3, and more slowly on page 4. Jumps work while
+The screen shows the page (`PAGE 3`) and each jump (`JUMP −16`) on the MODS menu readout (the
+player's own beat jump number only knows 1, 2, 4 and 8); the
+BEAT JUMP LED blinks evenly on page 3 and flashes twice, then pauses, on page 4. Jumps work while
 playing or paused, move a running loop along, and wait for the beat with QUANTIZE on, like the
 stock pads. Very quick repeated presses can be skipped while the previous jump is still under
-way. Another pad-mode button, a track load or SHIFT + pad leaves pages 3 and 4.
+way. Another pad-mode button, a track load or SHIFT + pad leaves pages 3 and 4. By default
+(`jump_remember = on`), BEAT JUMP after another pad-mode button brings that deck back to the page it
+was on (a track load or SHIFT + pad still goes back to the stock pages). Set `jump_remember = off` for
+v1.1.0's behaviour.
 
 ### Stems
 
@@ -337,6 +341,7 @@ on. The most useful lines:
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |
 | `screen`, `playhead` | `on` / `off`: MODS menu > Playhead; `left` / `centre` |
 | `jump` | `on` / `off`: beat jump pages 3 and 4 |
+| `jump_remember` | `on` / `off` (default `on`): back to page 3 or 4 after another pad mode |
 | `stems` | `on` / `off`: stems playback |
 | `mixer`, `eqcurve` | `on` / `off`: MODS menu > Mixer; Channel EQ start value `stock` / `djm600` |
 | `keys` | `exported`, `camelot`, `classic`, `openkey`, `off` |
