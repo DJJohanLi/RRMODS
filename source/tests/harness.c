@@ -1186,13 +1186,16 @@ int main(int argc, char **argv)
             { uint32_t k = 1000; float dry = (float)((on_at + k) % 100000) * 1e-5f, rev = (float)((anchor - k) % 100000) * 1e-5f;
               float got = hist[(on_at + k) % (48000 * 12)];
               MCHECK(fabsf(got - (0.5f * dry + 0.5f * rev)) < 1e-6f, "X9 LEVEL/DEPTH half: half track, half effect"); }
+            FX_BEATX_SWITCH();
+            memcpy(&obj[6], &half, 4);
             mk_choose(2, 1);                                                               /* REV ROLL -> OFF */
             for (int b = 0; b < 4; b++) BLK(1);
             { int ok = 1; for (int i = 0; i < 128; i++) if (fabsf(out[i] - (in[i] + 0.01f)) > 1e-7f) ok = 0;
               MCHECK(ok, "X10 extra OFF in the menu: the stock type is back at once"); }
+            FX_BEATX_FROM_OFF();
+            memcpy(&obj[6], &half, 4);
             /* X11 (d13 hardware): Beat FX OFF on a type with a tail -- the player adds the track
              * itself (dry gain 0 -> 1) and still calls the effect; d13 added the track twice */
-            mk_choose(2, 2);                                                               /* -> REV ROLL */
             ((uint8_t *)obj)[76] = 1; obj[7] = 100;
             for (int b = 0; b < 60; b++) BLK(1);
             SETG(0.f, 1.f, 256);

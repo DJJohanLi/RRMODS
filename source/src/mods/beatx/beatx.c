@@ -35,6 +35,10 @@
  * (louder) until the extra was switched off. Now we write F - music * G
  * (F = the sound we want), and an ON after a pause is always a new start.
  *
+ * v1.1.1: another extra chosen while one plays fades out (8 ms) and the new one
+ * starts as at an ON press. The history starts again when an extra is chosen
+ * from OFF, and an effect waits (track only) until the length it plays is there.
+ *
  * Audio thread: no locks, no allocation, no log. Statistics go to the log
  * from the poll thread (BEATX_STAT).
  *
@@ -54,11 +58,15 @@
 static float g_ring[RING][2];
 static volatile uint32_t g_w;                /* next write frame */
 static volatile int g_x;                     /* 0 none, 1 backspin, 2 rev roll */
+static volatile uint32_t g_epoch;            /* counts choices from OFF: the history before is not to be played */
 static int g_avail;                          /* hook installed */
 
 /* audio-thread state (one Beat FX unit) */
 static void *g_self;
-static int g_on_prev;
+static int g_on_prev;                        /* the effect g_cur has started */
+static int g_cur;                            /* the extra that plays; follows g_x once faded out */
+static int g_flag_prev;
+static uint32_t g_epoch_seen, g_hist;        /* frames of unbroken history in the ring */
 static float g_mix;                          /* 0 = dry track .. 1 = effect path */
 static float g_sr = 48000.f;
 static uint32_t g_last_blk;
@@ -68,6 +76,7 @@ static float g_t, g_T;                       /* frames since ON, spin length */
 /* rev roll */
 static uint32_t g_anchor;                    /* newest frame at ON */
 static uint32_t g_len, g_len_next, g_k;      /* slice length, pending length, frame in slice */
+static uint32_t g_have;                      /* history there was at ON: a longer slice stops there */
 
 /* stats for the poll thread */
 static volatile uint32_t g_blocks, g_ons, g_ms_seen, g_on_flag, g_tailblk, g_gaps, g_tail_flag;
@@ -116,10 +125,13 @@ static float spin_speed(float t, float T)
  * FX OFF on types without a tail), so Rev Roll never plays old audio */
 static void bx_feed(const float *music, int n)
 {
-    if (!g_x) return;
+    if (!__atomic_load_n(&g_x, __ATOMIC_ACQUIRE)) return;
+    uint32_t e = g_epoch;
+    if (e != g_epoch_seen) { g_epoch_seen = e; g_hist = 0; g_on_prev = 0; g_mix = 0.f; }
     uint32_t w = g_w;
     for (int i = 0; i < n; i++) { g_ring[(w + i) & MASK][0] = music[2 * i]; g_ring[(w + i) & MASK][1] = music[2 * i + 1]; }
     g_w = w + (uint32_t)n;
+    g_hist = g_hist + (uint32_t)n < RING ? g_hist + (uint32_t)n : RING;
 }
 
 static int bx_active(void *self) { (void)self; return g_x != 0; }
@@ -128,8 +140,9 @@ static void bx_exec(void *self, const float *in, float *out, int n)
 {
     int x = g_x;
     if (n <= 0 || n > 1024) return;
+    if (!x) x = g_cur;                                  /* switched off since bx_active: one last block as it was */
     if (self != g_self) {                               /* another type's object: start clean */
-        g_self = self; g_on_prev = 0; g_mix = 0.f;
+        g_self = self; g_on_prev = g_flag_prev = 0; g_mix = 0.f;
         uint32_t vt = *(uint32_t *)self;
         uint32_t srw = ((uint32_t (*)(void *))(uintptr_t)*(uint32_t *)(vt + 16))(self);   /* getSamplingRate */
         float sr; if (srw > 0x30000000u) memcpy(&sr, &srw, 4); else sr = (float)srw;
@@ -137,7 +150,7 @@ static void bx_exec(void *self, const float *in, float *out, int n)
     }
     uint32_t blk = rrm_bfx_block();
     if (blk) {
-        if (blk != g_last_blk + 1) { g_on_prev = 0; g_mix = 0.f; g_gaps++; }   /* not called for a while: was OFF */
+        if (blk != g_last_blk + 1) { g_on_prev = g_flag_prev = 0; g_mix = 0.f; g_gaps++; }   /* not called for a while: was OFF */
         g_last_blk = blk;
     } else bx_feed(in, n);                              /* no manager hook: history from here */
     uint32_t bs = g_w - (uint32_t)n;                    /* ring frame of in[0] */
@@ -146,14 +159,20 @@ static void bx_exec(void *self, const float *in, float *out, int n)
     float d = depth(self);
     uint32_t ms = beat_ms(self);
     g_on_flag = (uint32_t)on; g_depth_seen = d; g_ms_seen = ms; g_tail_flag = U8(self, 76);
-    if (on && !g_on_prev) {                             /* Beat FX ON: start */
-        g_ons++;
+    if (on && !g_flag_prev) g_ons++;
+    g_flag_prev = on;
+    if (x != g_cur && g_mix <= 0.f) { g_cur = x; g_on_prev = 0; }
+    int run = on && x == g_cur;                         /* 0: fade to the track (OFF, or another extra was chosen) */
+    uint32_t have = g_hist > (uint32_t)n ? g_hist - (uint32_t)n : 0;
+    if (run && !g_on_prev && have < len_frames(ms, g_cur == 1 ? MIN_SPIN_S : 0.f) + 2) run = 0;   /* a spin runs back its own length */
+    if (run && !g_on_prev) {                            /* start */
+        g_have = have;
         g_t = 0.f; g_T = (float)len_frames(ms, MIN_SPIN_S);
         g_pos = (double)((bs - 1) & MASK) + (double)RING;   /* stays positive while it runs back */
         g_anchor = bs - 1; g_len = g_len_next = len_frames(ms, 0.f); g_k = 0;
     }
-    g_on_prev = on;
-    if (on) g_len_next = len_frames(ms, 0.f);
+    if (run) g_on_prev = 1; else if (!on) g_on_prev = 0;
+    if (on) { g_len_next = len_frames(ms, 0.f); if (g_len_next > g_have && g_have) g_len_next = g_have; }
     /* the manager adds music * G to what we write (rrm_bfx.c): write F - in*G */
     float G[1024];
     if (rrm_bfx_dry(G, n) != 0) { float g = !on && U8(self, 76) ? 1.f : 0.f; for (int i = 0; i < n; i++) G[i] = g; }
@@ -161,11 +180,11 @@ static void bx_exec(void *self, const float *in, float *out, int n)
     const float step = 1.f / (0.008f * g_sr);          /* 8 ms fades */
     for (int i = 0; i < n; i++) {
         float l = in[2 * i], r = in[2 * i + 1];
-        if (on) { g_mix += step; if (g_mix > 1.f) g_mix = 1.f; }
-        else    { g_mix -= step; if (g_mix < 0.f) g_mix = 0.f; }
+        if (run) { g_mix += step; if (g_mix > 1.f) g_mix = 1.f; }
+        else     { g_mix -= step; if (g_mix < 0.f) g_mix = 0.f; }
         float el = 0.f, er = 0.f;
         if (g_mix > 0.f) {
-            if (x == 1) {                               /* BACKSPIN */
+            if (g_cur == 1) {                           /* BACKSPIN */
                 if (g_t < g_T) {
                     float g = 1.f, rest = (g_T - g_t) / g_T;
                     if (rest < 0.15f) g = rest / 0.15f;  /* fade out as it stops */
@@ -196,7 +215,8 @@ int rrm_beatx_info(int *x) { *x = g_x; return g_avail ? 0 : -1; }
 int rrm_beatx_set(int x)
 {
     if (!g_avail || x < 0 || x > 2) return -1;
-    g_x = x;
+    if (!g_x && x) g_epoch++;
+    __atomic_store_n(&g_x, x, __ATOMIC_RELEASE);
     rrm_log("BEATX extra Beat FX -> %s", NAME[x]);
     return 0;
 }

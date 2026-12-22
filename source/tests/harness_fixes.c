@@ -2,8 +2,8 @@
  * just before main(). Extra checks inside the modes `flac` (a read under way while the track is
  * unloaded, a failed seek), `wave3` (track changes against a drawing thread, the overview after a
  * track change), `rrfx_refused` (the BEAT arrows after a refusal), and the mode `stems_led_refused`
- * (stems = on with a LED slot that is not stock: nothing of it stays). `menu`: Color FX
- * switched off while one of ours plays.
+ * (stems = on with a LED slot that is not stock: nothing of it stays). `beatx`: the extra Beat FX
+ * changed while Beat FX is ON. `menu`: Color FX switched off while one of ours plays.
  *
  * Copyright (C) 2026 Johan Li and contributors.
  * License: GPL-3.0-or-later (see LICENSE).
@@ -182,6 +182,37 @@ static int fix_mode(const char *mode)
     return fails ? 1 : 0;
 }
 #undef MCHECK
+
+/* ---- beatx (inside the mode's block in harness.c: obj, in, out, hist, fr, BLK) ---- */
+/* X13: another extra while Beat FX stays ON: the old one fades out, the new one starts on
+ * what was just heard. ROLLS: a 100 ms roll plays back from a frame lo..hi, sample for sample */
+#define ROLLS(lo, hi) ({ int f_ = 0; for (uint32_t a_ = (lo); a_ <= (hi) && !f_; a_++) { int ok_ = 1; \
+    for (uint32_t k_ = 600; k_ < 2600; k_ += 250) { float w_ = (float)((a_ - k_) % 100000) * 1e-5f; \
+        if (fabsf(hist[(a_ + 1 + k_) % (48000 * 12)] - w_) > 1e-6f) ok_ = 0; } f_ = ok_; } f_; })
+#define FX_BEATX_SWITCH() do { \
+    memcpy(&obj[6], &one, 4); obj[7] = 100; \
+    for (int b = 0; b < 200; b++) BLK(1); \
+    mk_choose(2, -1);                                                              /* REV ROLL -> BACKSPIN */ \
+    { float dmin = 9; for (int b = 0; b < 9; b++) { BLK(1); for (int i = 0; i < 64; i++) { float d = fabsf(out[2 * i] - in[2 * i]); if (d < dmin) dmin = d; } } \
+      MCHECK(dmin < 1e-6f, "X13 REV ROLL -> BACKSPIN while ON: through the track, no jump to an old position"); } \
+    for (int b = 0; b < 100; b++) BLK(1);                                          /* the 100 ms spin (120 ms at least) is over */ \
+    { int ok = 1; for (int i = 0; i < 128; i++) if (out[i] != 0.f) ok = 0; \
+      MCHECK(ok, "X13 the spin ran once and stopped"); } \
+    mk_choose(2, 1);                                                               /* BACKSPIN -> REV ROLL */ \
+    { uint32_t t0 = fr; for (int b = 0; b < 60; b++) BLK(1); \
+      MCHECK(ROLLS(t0 - 1, t0 + 640), "X13 BACKSPIN -> REV ROLL while ON: rolls what was heard at the choice, not at the ON press"); } \
+    } while (0)
+/* X14: chosen from OFF with Beat FX already ON: nothing from before the choice may be played */
+#define FX_BEATX_FROM_OFF() do { \
+    memcpy(&obj[6], &one, 4); obj[7] = 100; \
+    for (int b = 0; b < 100; b++) BLK(1); \
+    mk_choose(2, 2);                                                               /* -> REV ROLL */ \
+    { int ok = 1; uint32_t t0 = fr; \
+      for (int b = 0; b < 70; b++) { BLK(1); for (int i = 0; i < 128; i++) if (out[i] != in[i]) ok = 0; } \
+      MCHECK(ok, "X14 REV ROLL chosen from OFF while ON: the track until there is 100 ms of history"); \
+      for (int b = 0; b < 60; b++) BLK(1); \
+      MCHECK(ROLLS(t0 + 4799, t0 + 5120), "X14 then it rolls what came after the choice"); } \
+    } while (0)
 
 /* ---- menu (inside the mode's block in harness.c) ---- */
 /* Color FX off in the menu while Crush plays, then another setting: the old effect must not come back */
