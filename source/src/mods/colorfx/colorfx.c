@@ -447,26 +447,19 @@ static void cfx_install(int kinds[CFX_NBANK][CFX_NSLOT])
     g_cfx.last_cpu_ms = now_ms();
 }
 
+/* Everything stock again (lock held). An effect that is running is switched over by the engine, as from
+ * the MODS menu: cfx_put_slots(-1). Switched off in the menu the slots are stock already. The objects
+ * are never freed: the engine may still be fading one out. */
 static void cfx_revert(const char *why)
 {
-    if (g_cfx.paused) { cfx_put_slots(g_cfx.bank, "back on before revert"); g_cfx.paused = 0; }
+    if (!g_cfx.paused) cfx_put_slots(-1, why);
+    g_cfx.paused = 0;
     for (int i = 0; i < g_cfx.n; i++) {
-        for (int s = 1; s < CFX_NSLOT; s++) {
-            if (!g_cfx.kind[g_cfx.bank][s]) continue;
-            volatile uint32_t *p = (volatile uint32_t *)((char *)g_cfx.ic[i] + IC_SLOTS + 4 * s);
-            uint32_t mine = cfx_bank_ptr(g_cfx.bank, i, s);
-            if (*p == mine) {
-                __atomic_store_n(p, g_cfx.orig[i][s], __ATOMIC_SEQ_CST);
-                logmsg("CFX_REVERTED ch=%d slot=%s -> stock 0x%x%s (%s)", i, CFX_SLOTNAME[s], g_cfx.orig[i][s],
-                       ICW(g_cfx.ic[i], IC_ACTIVE) == mine ? "; still playing until its button changes" : "", why);
-            } else {
-                logmsg("CFX_REVERT_SKIPPED ch=%d slot=%s holds 0x%x, not ours -- left alone", i, CFX_SLOTNAME[s], *p);
-            }
-        }
         for (int b = 0; b < CFX_NBANK; b++) for (int s = 1; s < CFX_NSLOT; s++) g_cfx.obj[b][i][s] = NULL;
         g_cfx.ic[i] = NULL;
     }
     for (int b = 0; b < CFX_NBANK; b++) for (int s = 0; s < CFX_NSLOT; s++) g_cfx.kind[b][s] = 0;
+    logmsg("CFX_REVERTED %d channels -> stock (%s)", g_cfx.n, why);
     g_cfx.n = 0;
     g_cfx.bank = 0;
 }
@@ -605,10 +598,7 @@ static void cfx_poll(void)
     }
     if (strcmp(want, g_cfx.want) != 0) {
         strcpy(g_cfx.want, want);
-        if (g_cfx.n) {
-            if (g_cfx.bank) cfx_put_bank(0, "setting changed");   /* back to bank 1 first */
-            cfx_revert(want[0] ? "setting changed" : "colorfx = off");
-        }
+        if (g_cfx.n) cfx_revert(want[0] ? "setting changed" : "colorfx = off");
         g_cfx.banks_on = 0;
         if (want[0]) {
             int kinds[CFX_NBANK][CFX_NSLOT], ok = 1, any = 0;

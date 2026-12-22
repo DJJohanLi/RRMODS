@@ -2,7 +2,8 @@
  * just before main(). Extra checks inside the modes `flac` (a read under way while the track is
  * unloaded, a failed seek), `wave3` (track changes against a drawing thread, the overview after a
  * track change), `rrfx_refused` (the BEAT arrows after a refusal), and the mode `stems_led_refused`
- * (stems = on with a LED slot that is not stock: nothing of it stays).
+ * (stems = on with a LED slot that is not stock: nothing of it stays). `menu`: Color FX
+ * switched off while one of ours plays.
  *
  * Copyright (C) 2026 Johan Li and contributors.
  * License: GPL-3.0-or-later (see LICENSE).
@@ -181,3 +182,17 @@ static int fix_mode(const char *mode)
     return fails ? 1 : 0;
 }
 #undef MCHECK
+
+/* ---- menu (inside the mode's block in harness.c) ---- */
+/* Color FX off in the menu while Crush plays, then another setting: the old effect must not come back */
+#define FX_CFX_OFF_PLAYING() do { \
+    ic[0][10] = SLOT(0, 4); ic[0][16] = ic[0][17] = 4; \
+    OPEN(); TURN(1); TURN(1); TURN(1); PUSH(); WAIT(); BACKP(); WAIT(); \
+    MCHECK(SLOT(0, 4) == STOCK(0, 4) && ic[0][16] == 0 && ic[0][17] == 4, "N8b Color FX OFF while Crush plays: the engine is told to switch to stock"); \
+    ic[0][10] = STOCK(0, 4); ic[0][16] = 4;       /* the engine has done it */ \
+    SETCFG("rrfx = on\ncolorfx = stock\ncolorfx_bank2 = sweep pitch\n" \
+           "menu_alpha = 200\nmenu_dump = /dev/shm/rrmods/menu.raw\nbrowse = off\nbrowser = mods\n"); usleep(700000); \
+    MCHECK(LOGHAS("CFX_REVERTED 2 channels -> stock (setting changed)") && SLOT(0, 4) == STOCK(0, 4) && \
+           ic[0][10] == STOCK(0, 4) && ic[0][16] == 4, "N8b setting changed while OFF: stock plays on, not switched again"); \
+    ic[0][10] = STOCK(0, 0); ic[0][16] = ic[0][17] = 0; \
+    } while (0)

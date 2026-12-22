@@ -2697,6 +2697,7 @@ int main(int argc, char **argv)
                    "N25 d28: SHIFT + TAG LIST = Screenshot (press and release kept); without browse it says so");
             c0 = g_onkey_calls; KEY(0x0209, 0, 0, 0); KEY(0x0209, 0, 2, 0); WAIT();
             MCHECK(g_onkey_calls == c0 + 2 && LOGCOUNT("MENU_SHOT SHIFT", 1), "N25 plain TAG LIST stays stock");
+            FX_CFX_OFF_PLAYING();
             /* menu thread stuck (message thread busy 2.5 s while applying a Beat FX) */
             OPEN(); TURN(1); PUSH(); TURN(1);
             g_msg_sleep_ms = 2500; KEY(0x4206, 0, 0, 0); usleep(1800000);
@@ -3014,16 +3015,18 @@ int main(int argc, char **argv)
     CHECK(system("grep -q 'CFX_CPU CRUSH id=0 blocks=' /dev/shm/rrmods/rrmods.log") == 0, "C5 CPU report logged for CH1");
     CHECK(system("grep -q 'CFX_CPU CRUSH id=1' /dev/shm/rrmods/rrmods.log") != 0, "C5 no CPU report for CH2 (never ran)");
     CHECK(system("grep -q -E 'CFX_CPU CRUSH id=0 blocks=.* timed=[1-9][0-9]* avg=' /dev/shm/rrmods/rrmods.log") == 0, "C5b one block in 17 timed");
-    /* remove the file: stock pointers back; CH1 keeps playing its object until switched */
+    /* remove the file: stock pointers back; the engine switches CH1 over (type running != selected) */
+    ic[0][17] = 4;
     CFXOFF();
     CHECK(SLOT(0, 4) == STOCK(0, 4) && SLOT(1, 4) == STOCK(1, 4), "C6 file removed: both Pitch slots stock again");
-    CHECK(ic[0][10] == (uint32_t)(uintptr_t)o0 && system("grep -q 'still playing until its button changes' /dev/shm/rrmods/rrmods.log") == 0,
-          "C6 active CH1 object left valid and reported");
+    CHECK(ic[0][10] == (uint32_t)(uintptr_t)o0 && ic[0][16] == 0 && ic[0][17] == 4 && o0[8] == 1 &&
+          system("grep -q 'slot=pitch CRUSH -> stock, running: engine switches it over now (colorfx = off)' /dev/shm/rrmods/rrmods.log") == 0,
+          "C6 CH1 plays Crush: the engine is told to switch to stock Pitch, the object left valid");
     CFXREQ("crush");                                 /* re-arm while CH1 still plays the old object */
     CHECK(SLOT(0, 4) != STOCK(0, 4) && SLOT(0, 4) != (uint32_t)(uintptr_t)o0,
           "C6 re-arm while the old object still plays: accepted, fresh object");
     CFXOFF();
-    ic[0][10] = STOCK(0, 0); ic[0][16] = 0;          /* CH1 back to Off */
+    ic[0][10] = STOCK(0, 0); ic[0][16] = ic[0][17] = 0;   /* CH1 back to Off */
     /* all-or-nothing: one wrong vptr on CH2 -> nothing changes anywhere */
     so[1][2][0] = 0x12345678;
     CFXREQ("crush");
