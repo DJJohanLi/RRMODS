@@ -50,16 +50,17 @@ midiso_style = teil3
 # (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
 fxeq = on
 
-# RISER: with the MIC switch OFF and the Beat FX channel switch on MASTER, the MIC LEVEL knob
+# RISER: with the MIC switch OFF and the Beat FX channel switch on MASTER, the MIC EQ HI knob
 # sets the volume of a white-noise wash with its own hall, into the master (no track or fader
 # needed). Colour and hall stay fixed: no bass (low-cut riser_hz), a dense, wide, bright hall
-# with air on top; knob back down = the hall rings out. Turn MIC LEVEL to zero once first.
+# with air on top; knob back down = the hall rings out. Turn the knob fully down once first.
+# (The physical MIC LEVEL pot is analog on the RR -- the firmware can't read it -- so the riser
+# rides a mic tone knob, which still sends values with the mic off.)
 # riser_db = its peak ceiling (-30 to -1, default -6); riser_hz = the low-cut (300-16000,
 # default 1000; higher = a thinner, hissier wash). riser_sel = the Beat FX select of the MASTER position
 # (default 5, check RISER_STATE in the log).
-# riser_knob = channel (default: the MIC LEVEL read straight from the MicChannel, works with MIC OFF)
-#   or hook (the old MicInnards::onEv_Trim event). riser_debug = on logs the MicChannel TRIM value
-#   (RISER_DBG) so a hardware run shows which field is the MIC LEVEL pot.
+# riser_knob = hi (default: MIC EQ HI) or lo (MIC EQ LOW). fxeq uses both mic EQ knobs, so riser
+#   and fxeq can't share one. riser_debug = on logs the knob value it reads (RISER_DBG).
 # on / off
 riser = off
 
