@@ -1,12 +1,16 @@
-/* harness_riser.c -- XDJ-RR Mods bench: harness modes `riser` and `riser_refused`
- * (src/mods/riser: the MIC LEVEL knob as a noise wash with its own hall, into the master).
+/* harness_riser.c -- XDJ-RR Mods bench: harness modes `riser`, `riser_refused` and `riser_eqlow`
+ * (src/mods/riser: a mic EQ knob as a noise wash with its own hall, into the master).
  * Included by harness.c just before main().
  *
  * The stock pieces are stubs: the mic status (getInputChValidStatus, rs_mic: 0 = OFF), the Beat
  * FX select (getBeatEffectSelectChannel, rs_sel) with its stock guard words, the Beat FX
  * execute slots (as in the beatx mode) and operateBeatEffect (s_operate: music * G + the
- * effect's buffer; here the effect writes nothing and G = 1, Beat FX OFF). The MIC LEVEL
- * handler is the main bench's s_mic in slot 0x477960.
+ * effect's buffer; here the effect writes nothing and G = 1, Beat FX OFF). The mic EQ handlers
+ * are the main bench's s_mic in slots 0x477964 (EQ HI) and 0x477968 (EQ LOW).
+ *
+ * The physical MIC LEVEL pot is analog on the unit (no onEv_Trim, MicChannel TRIM fixed; PR #10),
+ * so the riser rides MIC EQ HI (default) or MIC EQ LOW. fxeq uses both mic EQ knobs, so riser and
+ * fxeq cannot share one: `riser_refused` drives that real conflict (fxeq holds the knob first).
  *
  * Copyright (C) 2026 Johan Li and contributors.
  * License: GPL-3.0-or-later (see LICENSE).
@@ -48,10 +52,11 @@ static int riser_mode(const char *mode)
 {
     typedef int (*micf)(void *, uint32_t);
     #define RLOG(t) (system("grep -q '" t "' /dev/shm/rrmods/rrmods.log") == 0)
-    #define RKNOB(v) do { float f_ = (v); uint32_t u_; memcpy(&u_, &f_, 4); ((micf)(uintptr_t)W32(0x477960))(0, u_); } while (0)
-    /* the MIC LEVEL via the MicChannel TRIM field (+192), the way the pot's ADC drives it -- with
-     * no onEv_Trim event, as on the unit. vec[2] is the MicChannel (CV[2] = MICCH_VPTR). */
-    #define RCHAN(v) do { float f_ = (v); void *me_ = *(void **)(uintptr_t)0x10d6500; void **vec_ = *(void ***)me_; *(volatile float *)((char *)vec_[2] + 192) = f_; } while (0)
+    /* the riser's chosen mic EQ knob (EQ HI by default, EQ LOW with riser_knob = lo), driven the
+     * way the panel does: the onEv_EqHi / onEv_EqLow event with the value as float bits. */
+    uint32_t rs_slot = !strcmp(mode, "riser_eqlow") ? 0x477968u : 0x477964u;      /* EQ LOW : EQ HI */
+    uint32_t rs_orig = !strcmp(mode, "riser_eqlow") ? 0x2c4f5cu : 0x2c4e6cu;      /* its stock handler */
+    #define RKNOB(v) do { float f_ = (v); uint32_t u_; memcpy(&u_, &f_, 4); ((micf)(uintptr_t)W32(rs_slot))(0, u_); } while (0)
     map_page(0x4d000);
     stub(0x4d144, s_rs_getvalid);
     stub(0x4a698, s_rs_getsel); W32(0x4a698 + 8) = 0xe5940000u; W32(0x4a698 + 12) = 0xe3500000u;
@@ -67,34 +72,36 @@ static int riser_mode(const char *mode)
     int ex; double pk, r;
 
     if (!strcmp(mode, "riser_refused")) {
-        W32(0x477960) = 0x2c5050u;                                   /* MIC LEVEL slot not stock */
+        /* fxeq takes both mic EQ knobs first (it loads before riser); riser's knob is not stock. */
         SETCFG("rrfx = on\nfxeq = on\nriser = on\n");
         if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
         usleep(400000);
-        MCHECK(W32(0x477960) == 0x2c5050u && RLOG("RISER_REFUSED MIC LEVEL slot not stock") && RLOG("MODULE riser REFUSED"),
-               "Q1 MIC LEVEL slot not stock: left alone, riser refused");
+        MCHECK(W32(0x477964) != 0x2c4e6c && RLOG("MODULE fxeq ON"), "Q1 FX EQ installed on the mic EQ knobs first");
+        MCHECK(RLOG("RISER_REFUSED MIC EQ HI slot not stock") && RLOG("MODULE riser REFUSED"),
+               "Q2 MIC EQ HI held by fxeq: riser refused cleanly");
         rs_run(20, &ex, NULL);
-        MCHECK(ex, "Q2 the master blocks stay bit-exact");
-        MCHECK(W32(0x477964) != 0x2c4e6c && RLOG("MODULE fxeq ON"), "Q3 FX EQ still installed on the mic EQ knobs");
+        MCHECK(ex, "Q3 the master blocks stay bit-exact");
         MCHECK(RLOG("CORE_READY"), "M4 core ready");
         printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
         return fails ? 1 : 0;
     }
 
+    const char *KN = !strcmp(mode, "riser_eqlow") ? "MIC EQ LOW" : "MIC EQ HI";
     rs_mic = 0; rs_sel = 5;                                          /* MIC OFF, Beat FX on the master */
-    SETCFG("rrfx = on\nfxeq = on\nriser = on\n");
+    if (!strcmp(mode, "riser_eqlow")) SETCFG("rrfx = on\nriser = on\nriser_knob = lo\n");
+    else                              SETCFG("rrfx = on\nriser = on\n");
     if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
     usleep(500000);
-    MCHECK(W32(0x477960) != 0x2c504c && RLOG("RISER_READY") && RLOG("MODULE riser ON") && RLOG("MODULE fxeq ON"),
-           "S1 MIC LEVEL slot hooked, riser on, FX EQ on beside it");
+    MCHECK(W32(rs_slot) != rs_orig && RLOG("RISER_READY") && RLOG("MODULE riser ON"),
+           "S1 the mic EQ knob is hooked, riser on");
     rs_run(20, &ex, NULL);
     MCHECK(ex, "S2 loaded, knob never moved: master blocks bit-exact");
     int mc = g_mic_calls; RKNOB(0.7f);
     rs_run(20, &ex, NULL);
-    MCHECK(ex && g_mic_calls == mc + 1, "S3 knob moved to 0.7 before ever being at zero: nothing (pickup), stock handler ran");
+    MCHECK(ex && g_mic_calls == mc + 1, "S3 knob moved to 0.7 before ever being down: nothing (pickup), stock handler ran");
     RKNOB(0.0f);
     rs_run(20, &ex, NULL);
-    MCHECK(ex, "S4 knob at zero: picked up, still bit-exact (riser idle)");
+    MCHECK(ex, "S4 knob fully down: picked up, still bit-exact (riser idle)");
     RKNOB(1.0f);
     r = rs_run(400, &ex, &pk);
     printf("INFO riser full on the master: RMS %.1f dBFS, peak %.1f dBFS\n", r, 20 * log10(pk));
@@ -102,7 +109,7 @@ static int riser_mode(const char *mode)
     MCHECK(20 * log10(pk) <= -5.99, "S6 its peak within the -6 dBFS ceiling");
     RKNOB(0.0f);
     r = rs_run(8, NULL, NULL);
-    MCHECK(r > -60, "S7 knob back to zero: the hall still rings 93 ms later");
+    MCHECK(r > -60, "S7 knob back down: the hall still rings 93 ms later");
     double r2 = rs_run(900, &ex, NULL);                  /* the full hall: idle after about 8 s */
     rs_run(30, &ex, NULL);
     MCHECK(r2 < -120 && ex, "S8 ... and fades out completely; then bit-exact again");
@@ -119,26 +126,18 @@ static int riser_mode(const char *mode)
     MCHECK(ex && RLOG("mic 1 (on)"), "S11 MIC on: riser off, blocks bit-exact");
     rs_mic = 0; usleep(400000);                                      /* MIC OFF again, knob still at full */
     rs_run(40, &ex, NULL);
-    MCHECK(ex && RLOG("waiting for MIC LEVEL at zero"), "S12 MIC OFF again with the knob up: pickup, no surprise noise");
+    MCHECK(ex && RLOG("waiting for the knob fully down"), "S12 MIC OFF again with the knob up: pickup, no surprise noise");
     RKNOB(0.0f); RKNOB(0.4f);
     r = rs_run(200, &ex, NULL);
     MCHECK(!ex && r < -15, "S13 picked up again, knob 0.4: a quieter wash");
     { int c = g_mic_calls; uint32_t bad = 0x7fc00000u;                /* NaN */
-      ((micf)(uintptr_t)W32(0x477960))(0, bad); usleep(400000);
-      MCHECK(g_mic_calls == c + 1 && RLOG("RISER_ODD 1 MIC LEVEL values outside 0..1 ignored"), "S14 an odd knob value: stock ran, ignored, logged"); }
+      ((micf)(uintptr_t)W32(rs_slot))(0, bad); usleep(400000);
+      MCHECK(g_mic_calls == c + 1 && RLOG("RISER_ODD 1 knob values outside 0..1 ignored"), "S14 an odd knob value: stock ran, ignored, logged"); }
     for (int i = 0; i < 200; i++) { RKNOB(0.003f * i); usleep(3000); }
     usleep(1300000);
     MCHECK(system("test $(grep -c RISER_KNOB /dev/shm/rrmods/rrmods.log) -le 8") == 0, "S15 200 knob events: rate-limited knob lines");
-    /* S16 the device path: the MIC LEVEL read from the MicChannel TRIM field alone, with NO
-     * onEv_Trim event (on the unit the pot updates +192 but onEv_Trim never fires for it). */
-    rs_mic = 1; usleep(400000);                                     /* MIC ON: disarm */
-    rs_mic = 0; usleep(400000);                                     /* MIC OFF: must re-arm from zero */
-    RCHAN(0.7f); usleep(400000);                                    /* pot up (a move, not zero): not armed yet */
-    RCHAN(0.0f); usleep(400000);                                    /* pot to zero: the pickup arms, no onEv_Trim */
-    RCHAN(0.85f); usleep(400000);                                   /* pot up: let the poll pick it up */
-    r = rs_run(200, &ex, &pk);
-    MCHECK(!ex && r > -24, "S16 MIC LEVEL via the MicChannel field alone (no onEv_Trim) drives the wash");
-    RCHAN(0.0f); rs_run(10, NULL, NULL);
+    (void)KN;
+    RKNOB(0.0f); rs_run(10, NULL, NULL);
     MCHECK(RLOG("CORE_READY"), "M4 core ready");
     system("grep -E 'RISER' /dev/shm/rrmods/rrmods.log | head -30");
     printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
