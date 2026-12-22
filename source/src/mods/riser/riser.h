@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Johan Li and contributors.
  * License: GPL-3.0-or-later (see LICENSE).
  *
- * The MIC LEVEL knob (MIC OFF) as a noise wash with its own hall, into the master.
+ * A mic EQ knob (MIC OFF) as a noise wash with its own hall, into the master.
  */
 #ifndef RRM_RISER_H
 #define RRM_RISER_H
