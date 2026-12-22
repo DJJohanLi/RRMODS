@@ -25,7 +25,7 @@ along with a lot more.
 | **PARAMETER knob** for Color FX | The AUX knob, with the AUX gain switch OFF |
 | **FX EQ**: EQ only the effects | The mic EQ HI / LOW knobs, with the MIC switch OFF |
 | **Mid isolator** (new, experimental): kill or boost the mids of both decks | The AUX knob, with the AUX gain switch OFF (`midiso = on`) |
-| **Noise riser** (new, experimental): white noise with its own hall, into the master | MIC LEVEL, with MIC OFF and Beat FX on MASTER (`riser = on`) |
+| **Noise riser** (new, experimental): white noise with its own hall, into the master | MIC EQ HI, with MIC OFF and Beat FX on MASTER (`riser = on`) |
 | **Slip mode** | SHIFT + MEMORY |
 | **Reverse and slip reverse** | SHIFT + DELETE |
 | **Vinyl brake and spin-up** | SHIFT + AUX knob, per deck |
@@ -205,10 +205,10 @@ the knob with a 10 ms ramp. After loading and after each switch to OFF, the knob
 until it has been in the centre once. In this mode AUX is not PARAMETER. The mid isolator works
 with EQ CURVE = EQ only. **A boost on a loud track can clip the master: lower TRIM first.**
 
-### Noise riser on MIC LEVEL (experimental)
+### Noise riser on MIC EQ HI (experimental)
 
 With `riser = on`, the MIC switch OFF and the Beat FX channel switch on **MASTER**, the **MIC
-LEVEL** knob sets the volume of a white-noise wash with its own hall, into the master. It needs no
+EQ HI** knob sets the volume of a white-noise wash with its own hall, into the master. It needs no
 track and no fader. The colour and the hall never change: the noise has no bass and no low mids
 (a 1 kHz low-cut at 24 dB/oct, `riser_hz`) and is heard mostly through the hall, which is
 always at its longest and brightest, dense (input diffusers), wide (each side its own noise and
@@ -216,7 +216,7 @@ hall) and with air on top (+5 dB above 6 kHz). The knob is only the volume, like
 Turning it back down stops the noise, and the hall rings out (about 5 s). The hall is on the
 noise only, never on your music.
 
-- Turn MIC LEVEL to zero once after loading (and after each MIC OFF) before it plays.
+- Turn the knob fully down once after loading (and after each MIC OFF) before it plays.
 - MIC ON, TALKOVER or the Beat FX switch off MASTER: the riser stops at once.
 - `riser_db` sets its peak ceiling (default -6 dBFS); while it sounds, the sum is softened above
   -0.4 dBFS instead of clipping. `riser_hz` (300–16000, default 1000) sets the low-cut: higher for
@@ -224,9 +224,11 @@ noise only, never on your music.
 - With Beat FX ON, the wash goes through the Beat FX too.
 - `riser_sel` is the Beat FX select of the MASTER position (default 5). If the riser doesn't play
   on MASTER, check the `RISER_STATE` lines in the log.
-- The MIC LEVEL is read straight from the MicChannel's level field, so it works with the MIC switch
-  OFF. `riser_knob = hook` uses the old `onEv_Trim` event instead; `riser_debug = on` logs the field
-  (`RISER_DBG`). The exact field is still *unconfirmed* on hardware.
+- The physical MIC LEVEL pot is analog on the RR — the firmware never sees it (no `onEv_Trim`, the
+  MicChannel level word stays fixed; confirmed on the unit). So the riser rides a mic tone knob,
+  which keeps sending values with the mic off. `riser_knob = hi` (default, MIC EQ HI) or `lo` (MIC
+  EQ LOW); `riser_debug = on` logs the knob value (`RISER_DBG`). `fxeq` uses both mic EQ knobs, so
+  `riser` and `fxeq` can't be on together.
 
 ### Slip mode, reverse and vinyl brake
 
@@ -387,7 +389,7 @@ on. The most useful lines:
 | `parameter` | `on` / `off`: AUX knob as PARAMETER |
 | `fxeq` | `on` / `off`; `fxeq_low_hz` (40–2000, default 250) and `fxeq_high_hz` (500–16000, default 2500) |
 | `midiso` | `on` / `off`: AUX knob as the mid isolator (needs `parameter = on`); `midiso_style` (`teil3` / `v10`), `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`, `midiso_slope` |
-| `riser` | `on` / `off`: MIC LEVEL as the noise riser volume; `riser_db` (-30 to -1, default -6), `riser_hz` (300–16000, default 1000), `riser_sel` (default 5) |
+| `riser` | `on` / `off`: a mic EQ knob as the noise riser volume; `riser_knob` (`hi` default / `lo`), `riser_db` (-30 to -1, default -6), `riser_hz` (300–16000, default 1000), `riser_sel` (default 5) |
 | `slip` | `on` / `off`: the SHIFT slip controls and Deck settings |
 | `slipkeep` | `on` / `off`: SLIP after load |
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |
