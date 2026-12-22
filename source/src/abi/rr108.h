@@ -819,11 +819,15 @@
 #define EQ_VPTR            0x003ceec8u           /* EQ_VT_EXEC - 8: Equalizer vptr (*unconfirmed*)  */
 #define MIDISO_FS          44100.0f              /* mixer rate (EQ600_FS; the stock EQ tables are for it) */
 
-/* ---- riser: a noise wash on the MIC LEVEL knob, into the master (src/mods/riser) ----
- * MIC LEVEL: ui::MicInnards vtable slot MIC_SLOT_TRIM (onEv_Trim, value as float bits 0..1, the
- * same handler signature as onEv_EqHi / onEv_EqLow, CODE for those three); that this slot is the
- * LEVEL knob is *unconfirmed* (the RR's mic block has LEVEL, EQ HI, EQ LOW). The mic's status:
- * DJIF_GETVALID(dj, DJ_CH_MIC) 0 = OFF (CODE). The sound goes in through the Beat FX block hook
+/* ---- riser: a noise wash on a mic EQ knob, into the master (src/mods/riser) ----
+ * The knob: the physical MIC LEVEL pot is analog on the XDJ-RR -- the firmware never sees it
+ * (CODE, confirmed on the unit, PR #10: onEv_Trim MIC_SLOT_TRIM never fires for it, and the
+ * MicChannel TRIM word at +192 stays 0.500 whatever the pot does; observe logged every mic knob).
+ * The two mic tone knobs do send events and keep sending them with the MIC switch OFF (fxeq uses
+ * them that way): MIC_SLOT_EQHI (onEv_EqHi) and MIC_SLOT_EQLOW (onEv_EqLow), value as float bits
+ * 0..1 (CODE). The riser rides one of them (riser_knob = hi default / lo); fxeq uses both, so the
+ * two can't share a knob. The mic's status: DJIF_GETVALID(dj, DJ_CH_MIC) 0 = OFF (CODE, confirmed
+ * on the unit). The sound goes in through the Beat FX block hook
  * (OP_ADDR): operateBeatEffect runs once per block on the buffer of the channel the Beat FX is
  * set to (CODE, see "Beat FX channel" above). The riser adds to it only while that is the master.
  * Which select value the panel's MASTER position sends: one of 0 / 1 / 5 (CODE: the handler
