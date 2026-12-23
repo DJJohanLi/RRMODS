@@ -31,11 +31,13 @@ colorfx_bank3 = space dubecho, crush pitch, sweep noise, jet filter
 colorfx_bank4 = tremolo dubecho, zip pitch, classicsweep noise, vowel filter
 
 # PARAMETER: with the AUX gain switch OFF, the AUX knob changes each Color FX.
-# Centre = stock sound. LINE / PORTABLE = aux works as stock. on / off
+# Centre = stock sound. LINE / PORTABLE = aux works as stock. The knob does
+# nothing until you have turned it to its centre once. on / off
 parameter = on
 
 # FX EQ: with the MIC switch OFF, the mic EQ HI / LOW knobs EQ only the effects
-# (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
+# (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. Each
+# knob does nothing until you have turned it to its centre once. on / off
 fxeq = on
 
 # --- Decks -----------------------------------------------------------------

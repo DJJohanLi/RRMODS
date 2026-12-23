@@ -8,7 +8,8 @@
  * knobs shape the sound of the Beat FX and the Color FX like a channel EQ
  * (-26 dB fully left, 0 dB centre, +6 dB fully right). MIC ON / TALKOVER:
  * flat again, knobs back to the mic. The mic itself is never changed: the
- * stock knob handlers always run first.
+ * stock knob handlers always run first. Each knob counts once it has been in its
+ * centre (src/core/pickup.h): until then the effects sound as without FX EQ.
  *
  * How: every effect object's execute(in, out, n) is vtable entry 2. We wrap
  * that entry in the vtables of the stock Beat FX (Reverb, Trans, Roll,
@@ -35,6 +36,7 @@
  * Settings: fxeq = on (off by default), fxeq_low_hz (250), fxeq_high_hz (2500).
  */
 #include "../../core/rrm.h"
+#include "../../core/pickup.h"
 #include "../fxeq/fxeq.h"
 
 /* ---------------------------- small math (no libm) ------------------------- */
@@ -99,7 +101,7 @@ static eq_obj g_obj[NOBJ];
 
 static volatile int32_t g_target_mdb[2];        /* milli-dB, [0] low [1] high; published by the knob hook */
 static volatile int g_mic_off;                  /* 1 = mic switch OFF: knobs are ours */
-static volatile uint32_t g_hi_raw, g_lo_raw;    /* last knob values (float bits) */
+static rrm_pickup g_pick_lo = RRM_PICKUP_INIT, g_pick_hi = RRM_PICKUP_INIT;   /* the knobs: centre until each has been there */
 static float g_fc[2] = { 250.f, 2500.f };
 static int g_on;
 
@@ -111,9 +113,7 @@ static float knob_db(float v)
 }
 static void publish(void)
 {
-    float lo, hi;
-    memcpy(&lo, (const void *)&g_lo_raw, 4); memcpy(&hi, (const void *)&g_hi_raw, 4);
-    int32_t l = g_mic_off ? (int32_t)(knob_db(lo) * 1000.f) : 0, h = g_mic_off ? (int32_t)(knob_db(hi) * 1000.f) : 0;
+    int32_t l = g_mic_off ? (int32_t)(knob_db(g_pick_lo.val) * 1000.f) : 0, h = g_mic_off ? (int32_t)(knob_db(g_pick_hi.val) * 1000.f) : 0;
     __atomic_store_n(&g_target_mdb[0], l, __ATOMIC_RELEASE);
     __atomic_store_n(&g_target_mdb[1], h, __ATOMIC_RELEASE);
 }
@@ -245,21 +245,23 @@ typedef int (*fn_micf)(void *mi, uint32_t v);
 
 static void state_log(const char *why)
 {
-    rrm_log("FXEQ %s: mic %s -> low %+.1f dB, high %+.1f dB", why, g_mic_off ? "OFF (knobs = FX EQ)" : "on (FX EQ flat)",
-            g_target_mdb[0] / 1000.0, g_target_mdb[1] / 1000.0);
+    rrm_log("FXEQ %s: mic %s -> low %+.1f dB%s, high %+.1f dB%s", why, g_mic_off ? "OFF (knobs = FX EQ)" : "on (FX EQ flat)",
+            g_target_mdb[0] / 1000.0, g_pick_lo.live ? "" : " (turn EQ LOW to its centre once)",
+            g_target_mdb[1] / 1000.0, g_pick_hi.live ? "" : " (turn EQ HI to its centre once)");
 }
+static void turned(rrm_pickup *p, uint32_t v) { float f; memcpy(&f, &v, 4); rrm_pickup_turn(p, f, g_mic_off); }
 static long g_last_knob_log;
 static int h_eqhi(void *mi, uint32_t v)
 {
     int r = CALL(fn_micf, MIC_ORIG_EQHI)(mi, v);
-    g_hi_raw = v; publish();
+    turned(&g_pick_hi, v); publish();
     if (g_mic_off && rrm_now_ms() - g_last_knob_log > 300) { g_last_knob_log = rrm_now_ms(); state_log("knob"); }
     return r;
 }
 static int h_eqlow(void *mi, uint32_t v)
 {
     int r = CALL(fn_micf, MIC_ORIG_EQLOW)(mi, v);
-    g_lo_raw = v; publish();
+    turned(&g_pick_lo, v); publish();
     if (g_mic_off && rrm_now_ms() - g_last_knob_log > 300) { g_last_knob_log = rrm_now_ms(); state_log("knob"); }
     return r;
 }
@@ -305,7 +307,7 @@ static int fxeq_init(void)
     p[NW]     = (rrm_patch){ MIC_SLOT_ENABLE, MIC_ORIG_ENABLE, (void *)h_enable, "MicInnards::onEv_Enable" };
     p[NW + 1] = (rrm_patch){ MIC_SLOT_EQHI,   MIC_ORIG_EQHI,   (void *)h_eqhi,   "MicInnards::onEv_EqHi" };
     p[NW + 2] = (rrm_patch){ MIC_SLOT_EQLOW,  MIC_ORIG_EQLOW,  (void *)h_eqlow,  "MicInnards::onEv_EqLow" };
-    /* start state from the engine: switch position and knob values */
+    /* start state from the engine: the switch position; the knob values only for the log */
     uint32_t dj = *(volatile uint32_t *)(uintptr_t)DJIF_CELL;
     if (dj) {
         int st = ((int (*)(uint32_t, int))(uintptr_t)DJIF_GETVALID)(dj, 2);
@@ -314,11 +316,8 @@ static int fxeq_init(void)
         uint32_t b2 = ((uint32_t (*)(uint32_t, int, int))(uintptr_t)DJIF_GETEQ)(dj, 2, 2);
         float f0, f1, f2; memcpy(&f0, &b0, 4); memcpy(&f1, &b1, 4); memcpy(&f2, &b2, 4);
         rrm_log("FXEQ start: mic status %d, mic EQ bands 0=%.3f 1=%.3f 2=%.3f", st, (double)f0, (double)f1, (double)f2);
-        g_mic_off = st == 0; g_hi_raw = b0; g_lo_raw = b2;
-        if (!(f0 >= 0.f && f0 <= 1.f)) { float h = 0.5f; memcpy((void *)&g_hi_raw, &h, 4); }
-        if (!(f2 >= 0.f && f2 <= 1.f)) { float h = 0.5f; memcpy((void *)&g_lo_raw, &h, 4); }
+        g_mic_off = st == 0;
     } else {
-        float h = 0.5f; memcpy((void *)&g_hi_raw, &h, 4); memcpy((void *)&g_lo_raw, &h, 4);
         rrm_log("FXEQ start: engine not found -- FX EQ flat until the mic switch moves");
     }
     if (rrm_patch_all(p, NW + 3) != 0) return -1;

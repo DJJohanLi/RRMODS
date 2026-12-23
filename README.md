@@ -149,6 +149,8 @@ You can set up your own banks in `RRMODS.txt` (see [Settings](#settings-rrmodstx
 Pioneer's bigger mixers have a PARAMETER knob that changes how each Color FX sounds, and the
 XDJ-RR has Pioneer's PARAMETER code but never uses it. With the **AUX gain switch OFF**, the
 **AUX knob** becomes PARAMETER, shared by both decks. At the centre every effect sounds stock.
+**Turn the knob to its centre once to pick it up:** until then it does nothing, wherever it rests,
+and every effect sounds stock. Do the same again if you turned it while the aux input was in use.
 
 | Effect | Knob left | Knob right |
 |---|---|---|
@@ -173,6 +175,7 @@ With the **MIC switch OFF**, the mic's **EQ HI** and **EQ LOW** knobs shape only
 the effects, Beat FX and Color FX: fully left −26 dB, centre 0 dB, fully right +6 dB. Take the
 lows out of an echo tail while the track plays on untouched. Switch the MIC on (or TALKOVER) and
 the knobs belong to the mic again. The Color FX FILTER is left alone (it is an EQ itself).
+As with PARAMETER, each knob does nothing until you have turned it to its centre once.
 
 ### Slip mode, reverse and vinyl brake
 

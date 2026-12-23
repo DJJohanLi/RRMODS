@@ -76,7 +76,7 @@ report() {                                       # NAME EXITCODE: the result lin
     else cat "$test_dir/$1.txt"; echo "$1 FAILED (exit $2)"; fails=$((fails + 1)); fi
 }
 printf '%s\n' "Module tests ($what)"
-for t in ${HOST_TESTS:-flac wave anlz refuse stems keys jump keyfuzz colorfx brwstems}; do
+for t in ${HOST_TESTS:-flac wave anlz refuse stems keys jump keyfuzz colorfx brwstems pickup}; do
     # shellcheck disable=SC2046,SC2086
     "$cc" -g -O1 -w $san -o "$test_dir/t_$t" "tests/host_${t}_test.c" $(extra "$t") -lm -lpthread
     rc=0

@@ -720,6 +720,7 @@ static void fxtime_engine(void)
 #include "harness_jump.c"                                      /* d35: beat jump page 3 */
 #include "harness_keys.c"                                      /* d36: decks and the KEY category follow the notation */
 #include "harness_pmwatch.c"                                    /* d42: read-only standby diagnostic */
+#include "harness_pickup.c"
 #include "harness_fixes.c"                                      /* the stability fixes after v1.1.0 */
 #include "harness_mixer.c"                                      /* d40: channel EQ, Beat FX on MIC / AUX, mic peaks */
 #include "harness_brwstems.c"                                  /* d30 step 10 (d): the stems mark in the MODS browser */                                  /* d30 step 10 (stemsbank: the mix checks) */
@@ -953,9 +954,13 @@ int main(int argc, char **argv)
             usleep(700000);
             float a08 = (0.3f - 0.02f) / 0.48f, s08 = 0.5f + 0.5f * a08;
             MCHECK(W32(0x4777f8 + 84) != 0x2be414 && W32(0x4777f8 + 88) != 0x2bdf7c &&
-                   LOGHAS("PARAM_READY att=0 knob=0.800 -> PARAMETER ACTIVE"), "P1 both aux slots hooked; start state from the engine (OFF: active)");
-            MCHECK(g_sp_calls == 2 && g_sp_mask == 3 && fabsf(g_sp_v[0] - s08) < 1e-6f && g_sp_v[1] == g_sp_v[0] &&
-                   LOGHAS("PARAM_START sent 0.792"), "P1b start: stock PARAMETER sent once to decks 1 and 2 (0.5 + 0.5 x amount), on the message thread");
+                   LOGHAS("PARAM_READY att=0 knob=0.800 -> PARAMETER neutral (turn"),
+                   "P1 both aux slots hooked; start value 0.8 not used");
+            PLV(0.8f); PLV(0.7f);
+            MCHECK(g_sp_calls == 0, "P1b not been in the centre: nothing sent, Color FX as stock (issue #2)");
+            PLV(0.5f); PLV(0.8f);
+            MCHECK(g_sp_calls == 2 && g_sp_mask == 3 && fabsf(g_sp_v[0] - s08) < 1e-6f && g_sp_v[1] == g_sp_v[0],
+                   "P1e been in the centre: stock PARAMETER sent to decks 1 and 2 (0.5 + 0.5 x amount)");
             PSW(1);                                                     /* LINE */
             MCHECK(g_sp_calls == 4 && g_sp_v[0] == 0.5f && g_sp_v[1] == 0.5f, "P1c switch LINE: stock PARAMETER back to exactly 0.5");
             /* our Crush in the PITCH slot of channel 0: run it directly */
@@ -975,7 +980,9 @@ int main(int argc, char **argv)
               MCHECK(g_sp_calls == sc, "P1d knob moved while LINE: nothing sent to the engine"); }
             PSW(0);                                                     /* OFF */
             MCHECK(g_aux_sw_calls == c0 + 1 && g_aux_last_sw == 0, "P2 switch OFF: stock handler ran with the same value");
-            MCHECK(fabsf(g_sp_v[0] - s08) < 1e-6f && fabsf(g_sp_v[1] - s08) < 1e-6f, "P2b switch OFF: stock PARAMETER follows the knob");
+            MCHECK(g_sp_v[0] == 0.5f && g_sp_v[1] == 0.5f, "P2b switch OFF, knob turned during LINE: neutral");
+            PLV(0.5f); PLV(0.8f);
+            MCHECK(fabsf(g_sp_v[0] - s08) < 1e-6f && fabsf(g_sp_v[1] - s08) < 1e-6f, "P2c from the centre on it follows the knob");
             PRUN(h_x);
             MCHECK(h_x != h_neutral, "P3 switch OFF, knob 0.8: Crush sounds different (PARAMETER active)");
             int l0 = g_aux_lvl_calls;
@@ -993,7 +1000,7 @@ int main(int argc, char **argv)
             PSW(2); PRUN(h_x);                                          /* PORTABLE */
             MCHECK(h_x == h_neutral, "P7 switch PORTABLE: neutral again, knob ignored");
             PSW(1); PSW(0); PRUN(h_x);
-            MCHECK(h_x == h_full, "P8 back to OFF: PARAMETER as the knob stands");
+            MCHECK(h_x == h_full, "P8 back to OFF, knob not touched: as before");
             for (int i = 0; i < 200; i++) { PLV(0.2f + 0.003f * i); usleep(3000); }
             usleep(700000);
             MCHECK(system("test $(grep -c PARAM_KNOB /dev/shm/rrmods/rrmods.log) -le 3") == 0 &&
@@ -1039,14 +1046,16 @@ int main(int argc, char **argv)
             RUN(80, lo, hi);
             MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F2 engine unknown (bench): flat -- effect output untouched");
             typedef int (*mf2)(void *, uint32_t);
-            float f0 = 0.f, f1 = 1.f, fh = 0.5f; uint32_t b0, b1, bh; memcpy(&b0, &f0, 4); memcpy(&b1, &f1, 4); memcpy(&bh, &fh, 4);
             ((uint8_t *)mi)[68] = 1;                                                  /* Beat FX ON */
             ((mf2)(uintptr_t)W32(0x47795c))(0, 0);                                   /* mic switch OFF */
-            ((mf2)(uintptr_t)W32(0x477968))(0, b0);                                  /* EQ LOW fully left */
+            knob_mic_low(0.f); knob_mic_high(0.f);
+            RUN(200, lo, hi);
+            MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F13 knobs left, not been in the centre: effect untouched (issue #2)");
+            knob_mic_low(0.5f); knob_mic_low(0.f);
             RUN(200, lo, hi);
             printf("     low %.4f (%.1f dB) high %.4f (%.1f dB)\n", lo, 20*log10(lo/0.5), hi, 20*log10(hi/0.5));
             MCHECK(20*log10(lo/0.5) < -20 && fabs(20*log10(hi/0.5)) < 1.0, "F3 mic OFF + EQ LOW left: lows of the effect -20 dB or more, highs unchanged");
-            ((mf2)(uintptr_t)W32(0x477964))(0, b1);                                  /* EQ HI fully right */
+            knob_mic_high(1.f);
             RUN(200, lo, hi);
             printf("     low %.4f (%.1f dB) high %.4f (%.1f dB)\n", lo, 20*log10(lo/0.5), hi, 20*log10(hi/0.5));
             MCHECK(fabs(20*log10(hi/0.5) - 6.0) < 1.0, "F4 EQ HI right: highs of the effect about +6 dB");
@@ -1089,7 +1098,10 @@ int main(int argc, char **argv)
             ((mf2)(uintptr_t)W32(0x47795c))(0, 1);                                   /* mic ON */
             RUN(200, lo, hi);
             MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F7 mic ON: FX EQ back to flat");
-            ((mf2)(uintptr_t)W32(0x477968))(0, bh); ((mf2)(uintptr_t)W32(0x477964))(0, bh);
+            knob_mic_low(1.f); ((mf2)(uintptr_t)W32(0x47795c))(0, 0);   /* turned for the mic, then mic OFF */
+            RUN(200, lo, hi);
+            MCHECK(fabs(lo - 0.5) < 0.02 && fabs(20*log10(hi/0.5) - 6.0) < 1.0, "F14 mic OFF: EQ LOW turned for the mic is flat, EQ HI untouched still +6 dB");
+            knob_mic_low(0.5f); knob_mic_high(0.5f);
             MCHECK(g_mic_calls >= 5, "F8 the mic's own handlers ran for every knob / switch change");
             MCHECK(system("grep -q CORE_READY /dev/shm/rrmods/rrmods.log") == 0, "M4 core ready");
             system("grep FXEQ /dev/shm/rrmods/rrmods.log");
@@ -2061,7 +2073,8 @@ int main(int argc, char **argv)
                 printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
                 return fails ? 1 : 0;
             }
-            SETCFG("rrfx = on\nslip = on\nbrowse = off\n");
+            g_aux_att = 0;
+            SETCFG("rrfx = on\nslip = on\nbrowse = off\nparameter = on\n");
             if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
             usleep(700000);
             MCHECK(CLOG("SLIP_CTL_READY SHIFT + MEMORY = SLIP") && CLOG("MODULE slip ON") && CLOG("MODULE slipprobe OFF") && CLOG("MODULE pmwatch OFF"),
@@ -2094,6 +2107,7 @@ int main(int argc, char **argv)
             MCHECK(g_fvsa[0] == 255 && g_fvsa[1] == 0 && calls == 2 && g_onkey_calls == c + 3 &&
                    CLOG("SLIP_BRAKE deck 1 vinyl speed adjust value 255"),
                    "L5 SHIFT + AUX: deck 1 brake value 1023 >> 2 = 255 (one call per new value), AUX held back while SHIFT is held, logged");
+            MCHECK(pickup_shift_aux(mi), "L5b the AUX knob moved with SHIFT: PARAMETER stays, no jump, until the knob comes by there");
             /* d27: SLIP back on after a load (deck 1 wants it from L2; deck 2 never had it) */
             #define REC(d) (*(volatile uint32_t *)(uintptr_t)(0x1e291a4 + 0x1610 + (d) * 0x5c))
             MCHECK(CLOG("SLIP_DECK_READY SLIP after load ON, Needle Lock LOCK (stored; needle search later), brake times from the player") &&

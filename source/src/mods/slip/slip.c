@@ -81,6 +81,7 @@
 #include "../../platform/decks.h"
 #include "slip.h"
 #include "../menu/menu.h"
+#include "../param/param.h"
 
 #define logmsg rrm_log
 
@@ -305,6 +306,7 @@ static int ctl_key(unsigned id, unsigned ch, unsigned op, const uint8_t *b)
         for (int d = 0; d < 2; d++)
             if (g_cshift[d + 1] && v != g_vsa_req[d]) { g_vsa_req[d] = v; ctl_post(d, C_VSA); }
         rrm_menu_readout_brake((g_cshift[1] ? 1 : 0) | (g_cshift[2] ? 2 : 0), v);   /* d42: the time asked, on the menu plane, on every move */
+        rrm_param_away();
         return 1;                                                 /* AUX stays with SHIFT: PARAMETER does not move */
     }
     if ((id != RRP_KEY_CUEDELETE && id != RRP_KEY_CUEMEMORY) || (ch != 1 && ch != 2)) return 0;
