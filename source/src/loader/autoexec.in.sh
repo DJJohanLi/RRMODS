@@ -174,7 +174,7 @@ log "RBP_PID=$old"
 for f in /dev/shm/rrfx-v*-applied /dev/shm/rrmods-*-applied; do
     [ -e "$f" ] && [ "$f" != "$MARK" ] && finish "OTHER_BUILD_ACTIVE_THIS_BOOT_REBOOT_FIRST"
 done
-if grep -E 'rrfx_ui[0-9]*\.so|rrmods_[a-z0-9]+\.so' "/proc/$old/maps" 2>/dev/null | grep -qvF "$LIBNAME"; then
+if grep -E 'rrfx_ui[0-9]*\.so|rrmods_[A-Za-z0-9._-]+\.so' "/proc/$old/maps" 2>/dev/null | grep -qvF "$LIBNAME"; then
     finish "OTHER_BUILD_LOADED_THIS_BOOT_REBOOT_FIRST"
 fi
 

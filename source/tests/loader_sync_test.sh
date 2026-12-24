@@ -47,4 +47,10 @@ run
 A="$U/RRMODS_LOG/attempt-2/log.txt"
 i=0; while [ $i -lt 100 ] && [ ! -s "$T/syncs" ]; do i=$((i + 1)); sleep 0.1; done
 ok '[ $(wc -l < "$T/syncs") -eq 1 ] && grep -q "UILIB=ALREADY_LOADED" "$A"' "Y5 a re-insert: one copy with one sync in the background, as before"
+# another build in the player's memory, by the names that builds have had: this one keeps out
+k=3; for name in rrmods_v1.1.0.so rrmods_V1.2.0-test.so rrmods_d44.so rrfx_ui12.so; do
+    echo "40000000-40010000 r-xp $name" > "$T/proc/100/maps"; rm -f "$T"/shm/rrmods-*-applied; run
+    A="$U/RRMODS_LOG/attempt-$k/log.txt"; k=$((k + 1))
+    ok 'grep -q "OTHER_BUILD_LOADED_THIS_BOOT_REBOOT_FIRST" "$A" && ! grep -q "^INJECTING=" "$A"' "Y6 $name is loaded already: nothing is loaded on top of it"
+done
 [ $fails -eq 0 ] && echo "RESULT ALL_PASS" || { echo "RESULT FAIL ($fails)"; exit 1; }
