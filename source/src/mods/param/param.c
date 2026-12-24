@@ -26,6 +26,12 @@
  *     Filter (resonance) and Dub Echo (feedback) use it with Pioneer's own
  *     curves; 0.5 is what every stock effect starts with, so neutral is stock.
  *     Sent only when the value changes.
+ *
+ * midiso = on (src/mods/midiso): once that module has installed, it calls rrm_param_set_midiso
+ * and the knob is the mid isolator instead. This module still keeps the knob and switch values
+ * (its hooks are the only ones on those two slots), but PARAMETER goes neutral (amount 0; the
+ * stock Color FX get 0.5 from the message thread at the next poll) and every change is handed
+ * to the listener. If midiso refuses, PARAMETER works as before.
  */
 #include "../../core/rrm.h"
 #include "param.h"
@@ -45,6 +51,8 @@ static int g_on;
 static float g_sent = CFX_PARAM_STOCK;          /* last value sent to the engine */
 static volatile unsigned g_nsent;
 static volatile int g_push_at_start;            /* init: send once from the message thread */
+static int g_midiso;                            /* midiso = on: AUX is the mid isolator, PARAMETER neutral */
+static void (*volatile g_listen)(void);         /* called after every knob / switch change */
 
 /* Hand the value to the stock Color FX of both decks (only on a change). */
 static void push(void)
@@ -62,7 +70,9 @@ static void *msg_push(void *arg) { (void)arg; push(); return NULL; }
 static void update(void)
 {
     float k = g_knob;
-    g_amount = (g_att == 0 && k >= 0.0f) ? rrm_param_map(k) : 0.0f;
+    g_amount = (!g_midiso && g_att == 0 && k >= 0.0f) ? rrm_param_map(k) : 0.0f;
+    void (*l)(void) = g_listen;
+    if (l) l();
 }
 
 static int read_att(void)
@@ -82,7 +92,7 @@ static int h_auxsw(void *mi, int sw)
     push();
     g_nsw++;
     /* a switch move is rare: logged here, every one */
-    logmsg("PARAM_SW sw=%d att=%d -> PARAMETER %s (switch events %u)", sw, g_att,
+    logmsg("PARAM_SW sw=%d att=%d -> %s %s (switch events %u)", sw, g_att, g_midiso ? "MID ISOLATOR" : "PARAMETER",
            g_att == 0 ? "ACTIVE" : "neutral, aux as stock", g_nsw);
     return r;
 }
@@ -100,6 +110,17 @@ static int h_auxlvl(void *mi, float v)
 
 /* ------------------------------ interface -------------------------------- */
 float rrm_param_amount(void) { return g_on ? g_amount : 0.0f; }
+
+void rrm_param_listen(void (*fn)(void)) { g_listen = fn; }
+int  rrm_param_midiso(void) { return g_on && g_midiso; }
+void rrm_param_set_midiso(int on)               /* midiso's init thread: store, the poll sends */
+{
+    if (!g_on) return;
+    g_midiso = on ? 1 : 0;
+    update();
+    if (g_sent != CFX_PARAM_STOCK + 0.5f * g_amount) g_push_at_start = 1;   /* stock Color FX back to 0.5 */
+    logmsg("PARAM_MODE AUX knob = %s", g_midiso ? "MID ISOLATOR (PARAMETER neutral)" : "PARAMETER");
+}
 
 int rrm_param_info(float *knob, int *sw, int *att, int *active)
 {
@@ -124,8 +145,9 @@ static int param_init(void)
     update();
     g_on = 1;
     g_push_at_start = g_amount != 0.0f;               /* else the engine already has 0.5 */
-    logmsg("PARAM_READY att=%d knob=%.3f -> PARAMETER %s amount=%+.3f (OFF = att 0: unconfirmed until the switch moves)",
-           g_att, (double)g_knob, g_att == 0 ? "ACTIVE" : "neutral (aux as stock)", (double)g_amount);
+    logmsg("PARAM_READY att=%d knob=%.3f -> %s %s amount=%+.3f (OFF = att 0: unconfirmed until the switch moves)",
+           g_att, (double)g_knob, g_midiso ? "MID ISOLATOR (PARAMETER neutral)" : "PARAMETER",
+           g_att == 0 ? "ACTIVE" : "neutral (aux as stock)", (double)g_amount);
     return 0;
 }
 
@@ -139,7 +161,7 @@ static void param_poll(void)
         g_push_at_start = 0;
         void *mm = *(void **)(uintptr_t)A_MM_INSTANCE;
         if (mm) CALL(fn_callonmsg, A_MM_CALLONMSG)(mm, msg_push, NULL);
-        logmsg("PARAM_START sent %.3f to the stock Color FX (decks 1, 2)", (double)g_sent);
+        logmsg("PARAM_START sent %.3f to the stock Color FX (decks 1, 2)%s", (double)g_sent, g_midiso ? " (mid isolator mode: neutral)" : "");
     }
     float k = g_knob, a = g_amount;
     unsigned n = g_nlvl;

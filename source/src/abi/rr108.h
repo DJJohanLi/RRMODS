@@ -142,7 +142,9 @@
 /* ---- colorfx: mixer channels and SoundColorFx ---- */
 #define A_ME_SINGLETON     0x010d6500u           /* mixerengine::MixerEngine::_singletonInstance */
 #define MIXCH_VPTR         0x003c9410u           /* vtable for mixerengine::MixerChannel (+8)    */
-#define MICCH_VPTR         0x003c9348u           /* MicChannel (logged, never touched)           */
+#define MICCH_VPTR         0x003c9348u           /* MicChannel. riser reads its TRIM at +192 as the
+                                                  * MIC LEVEL (the ADC value); *unconfirmed* that
+                                                  * +192 is the physical LEVEL pot -- see src/mods/riser */
 #define AUXCH_VPTR         0x003c5978u           /* AuxChannel                                   */
 #define USBCH_VPTR         0x003c9500u           /* UsbChannel                                   */
 #define CFX_VPTR_OFF       0x003d2ff8u           /* stock SoundColorFx vtables + 8, slot order:  */
@@ -802,5 +804,37 @@
 #define PL_SS_BITS         0x1fau
 #define MX_SS_OK           0x138u
 #define MX_AS_FLAGS        0xc0u
+
+/* ---- midiso: the AUX knob as a mid isolator after the channel EQ (src/mods/midiso) ----
+ * MixerChannel::updateFilter 0x7920c calls the active EQ object (+168) through its vtable +8; on
+ * EQ CURVE = EQ that object is an Equalizer and the slot holds execute 0x9a458 (EQ_VT_EXEC above,
+ * CODE). The Equalizer's vptr is the slot - 8 = 0x3ceec8: the same layout as the TwoBandEqualizer
+ * (vptr 0x3d24b0, execute slot vptr + 8) and the Isolator (vptr 0x3cf770, volumeConvert at
+ * vptr + 0x2c) -- *unconfirmed* for the Equalizer: the module only counts objects with another
+ * vptr and passes them on untouched. The arguments are taken to be those of every other
+ * mixerengine execute the mods wrap (TwoBandEqualizer, Color FX, Beat FX): (this, const Float2 *in,
+ * Float2 *out, int frames), 44.1 kHz -- *unconfirmed* for the Equalizer; the module runs only
+ * when this, in and out are plausible pointers and 0 < frames <= 4096, and logs the first block.
+ * With EQ CURVE = ISOLATOR the Equalizer is not run, so the mid isolator does nothing. */
+#define EQ_VPTR            0x003ceec8u           /* EQ_VT_EXEC - 8: Equalizer vptr (*unconfirmed*)  */
+#define MIDISO_FS          44100.0f              /* mixer rate (EQ600_FS; the stock EQ tables are for it) */
+
+/* ---- riser: a noise wash on a mic EQ knob, into the master (src/mods/riser) ----
+ * The knob: the physical MIC LEVEL pot is analog on the XDJ-RR -- the firmware never sees it
+ * (CODE, confirmed on the unit, PR #10: onEv_Trim MIC_SLOT_TRIM never fires for it, and the
+ * MicChannel TRIM word at +192 stays 0.500 whatever the pot does; observe logged every mic knob).
+ * The two mic tone knobs do send events and keep sending them with the MIC switch OFF (fxeq uses
+ * them that way): MIC_SLOT_EQHI (onEv_EqHi) and MIC_SLOT_EQLOW (onEv_EqLow), value as float bits
+ * 0..1 (CODE). The riser rides one of them (riser_knob = hi default / lo); fxeq uses both, so the
+ * two can't share a knob. The mic's status: DJIF_GETVALID(dj, DJ_CH_MIC) 0 = OFF (CODE, confirmed
+ * on the unit). The sound goes in through the Beat FX block hook
+ * (OP_ADDR): operateBeatEffect runs once per block on the buffer of the channel the Beat FX is
+ * set to (CODE, see "Beat FX channel" above). The riser adds to it only while that is the master.
+ * Which select value the panel's MASTER position sends: one of 0 / 1 / 5 (CODE: the handler
+ * accepts only these); 0 and 1 are most likely CH1 and CH2, so MASTER = 5 -- *unconfirmed*,
+ * `riser_sel` in RRMODS.txt overrides it, and the module logs every select it sees. Whether that
+ * buffer is before or after the master level: *unconfirmed* (the riser has its own ceiling). */
+#define RISER_SEL_MASTER   5                     /* *unconfirmed*, see above                        */
+#define RISER_FS           44100.0f
 
 #endif

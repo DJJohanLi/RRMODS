@@ -712,6 +712,8 @@ static void fxtime_engine(void)
 #include "harness_keys.c"                                      /* d36: decks and the KEY category follow the notation */
 #include "harness_pmwatch.c"                                    /* d42: read-only standby diagnostic */
 #include "harness_mixer.c"                                      /* d40: channel EQ, Beat FX on MIC / AUX, mic peaks */
+#include "harness_midiso.c"                                     /* the AUX knob as a mid isolator */
+#include "harness_riser.c"                                      /* the MIC LEVEL knob as a noise wash into the master */
 #include "harness_brwstems.c"                                  /* d30 step 10 (d): the stems mark in the MODS browser */                                  /* d30 step 10 (stemsbank: the mix checks) */
 
 int main(int argc, char **argv)
@@ -918,6 +920,8 @@ int main(int argc, char **argv)
             return fails ? 1 : 0;
         }
         if (!strncmp(mode, "mixer", 5)) return mixer_mode(mode, mi, ic); /* d40, d41 (harness_mixer.c) */
+        if (!strncmp(mode, "midiso", 6)) return midiso_mode(mode, mi);   /* harness_midiso.c */
+        if (!strncmp(mode, "riser", 5)) return riser_mode(mode, mi);     /* harness_riser.c */
         if (!strcmp(mode, "param") || !strcmp(mode, "param_refused")) {
             typedef int (*swf)(void *, int); typedef int (*lvf)(void *, float);
             #define PSW(v)  ((swf)(uintptr_t)W32(0x4777f8 + 84))(mi, (v))

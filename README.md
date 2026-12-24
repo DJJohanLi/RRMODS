@@ -24,6 +24,8 @@ along with a lot more.
 | **12 new Color FX** in **4 banks** | Hold a Color FX button for 1 s to switch banks |
 | **PARAMETER knob** for Color FX | The AUX knob, with the AUX gain switch OFF |
 | **FX EQ**: EQ only the effects | The mic EQ HI / LOW knobs, with the MIC switch OFF |
+| **Mid isolator** (new, experimental): kill or boost the mids of both decks | The AUX knob, with the AUX gain switch OFF (`midiso = on`) |
+| **Noise riser + tremolo** (new, experimental): a self-made "Revolo" — white noise + hall + tremolo, into the master | MIC EQ HI = volume, MIC EQ LOW = tremolo; MIC OFF, Beat FX on MASTER, Beat FX ON (`riser = on`) |
 | **Slip mode** | SHIFT + MEMORY |
 | **Reverse and slip reverse** | SHIFT + DELETE |
 | **Vinyl brake and spin-up** | SHIFT + AUX knob, per deck |
@@ -173,6 +175,65 @@ With the **MIC switch OFF**, the mic's **EQ HI** and **EQ LOW** knobs shape only
 the effects, Beat FX and Color FX: fully left −26 dB, centre 0 dB, fully right +6 dB. Take the
 lows out of an echo tail while the track plays on untouched. Switch the MIC on (or TALKOVER) and
 the knobs belong to the mic again. The Color FX FILTER is left alone (it is an EQ itself).
+
+### Mid isolator on the AUX knob (experimental)
+
+With `parameter = on` and `midiso = on`, the AUX knob (AUX gain switch OFF) becomes a **mid
+isolator for both decks at once**, after each deck's own EQ, like the MID knob of a master
+isolator. It is a true 3-band isolator (a 3-way Linkwitz-Riley crossover, like analog
+isolators): only the mid band moves, the lows and highs stay where they are. The channel EQ stays
+in its normal mode (UTILITY **EQ CURVE = EQ**), so the channel MID knobs keep working and AUX acts
+on top of them.
+
+| AUX knob | Mids of both decks |
+|---|---|
+| Centre | Flat (like an isolator at 12 o'clock). With the AUX switch not on OFF, exactly stock |
+| Left | Down, -12 dB half way to the left, a full kill at full left |
+| Right | Boost, up to the style's maximum |
+
+Two styles (`midiso_style`):
+
+| Style | After | Split | Slope | Boost |
+|---|---|---|---|---|
+| `teil3` (default) | TEILE TEIL3 B& (published spec) | 250 Hz / 3.14 kHz | 24 dB/oct | +12 dB |
+| `v10` | DJM-V10 master isolator range (-inf to +6 dB) | 200 Hz / 2.5 kHz (ours) | 48 dB/oct (ours) | +6 dB |
+
+Pioneer doesn't publish the V10's crossovers or slopes, so `v10` matches its range, not its
+filters. Single values can be changed: `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`
+(3–12), `midiso_slope` (24 / 48). The lows and highs are never touched, and the mids follow
+the knob with a 10 ms ramp. After loading and after each switch to OFF, the knob does nothing
+until it has been in the centre once. In this mode AUX is not PARAMETER. The mid isolator works
+with EQ CURVE = EQ only. **A boost on a loud track can clip the master: lower TRIM first.**
+
+### Noise riser + tremolo — a self-made "Revolo" (experimental)
+
+A white-noise wash with its own hall **and a tempo-free tremolo**, after TEILE's [Teil2
+Revolo](https://teile.life/products/teil2). With `riser = on`, the MIC switch OFF, the Beat FX
+channel switch on **MASTER** and the **Beat FX ON** button lit, the two mic tone knobs play it:
+
+- **MIC EQ HI = wash volume.** A white-noise wash into the master, no track or fader needed. The
+  colour and hall never change: no bass and no low mids (a 1 kHz low-cut, `riser_hz`), heard mostly
+  through the hall (longest, brightest, dense, wide, with air on top). The knob is only the volume.
+- **MIC EQ LOW = tremolo speed.** It pulses the wash — off at the bottom, faster and deeper as you
+  turn up. The pulse is on the wash (noise + hall) only, never on your music. `riser_trem_shape =
+  soft` (smooth wobble, default) or `hard` (square gate); `riser_trem_hz` (2–40, default 24) is the
+  rate at the top of the knob.
+
+Echo / Delay / Flanger / Reverb keep working **in parallel** on their own Beat FX knob — the riser
+is just one more thing on the mic knobs, it doesn't replace them.
+
+- The **Beat FX ON button is the on/off**: switch it off and the wash stops but the hall **rings
+  out** (the tremolo fades out too, so the tail is smooth). The button must be lit for the riser.
+- Turn MIC EQ HI fully down once after loading (and after each MIC OFF) before it plays.
+- MIC ON or the Beat FX switch off MASTER: the riser stops at once and the hall is cleared (so
+  nothing ever lands on a deck).
+- `riser_db` sets its peak ceiling (default -6 dBFS). `riser_sel` is the Beat FX select of the
+  MASTER position (default 5); check the `RISER_STATE` lines in the log if it doesn't play.
+- The physical MIC LEVEL pot is analog on the RR — the firmware never sees it (confirmed on the
+  unit). So the riser rides the two mic tone knobs, which keep sending values with the mic off.
+  `riser_knob = hi` (default: volume on MIC EQ HI, tremolo on MIC EQ LOW) or `lo` (the two swapped).
+  `riser_debug = on` logs the knob values. `fxeq` uses both mic EQ knobs, so `riser` and `fxeq`
+  can't be on together.
 
 ### Slip mode, reverse and vinyl brake
 
@@ -332,6 +393,8 @@ on. The most useful lines:
 | `beatx` | `on` / `off` / `backspin` / `revroll` |
 | `parameter` | `on` / `off`: AUX knob as PARAMETER |
 | `fxeq` | `on` / `off`; `fxeq_low_hz` (40–2000, default 250) and `fxeq_high_hz` (500–16000, default 2500) |
+| `midiso` | `on` / `off`: AUX knob as the mid isolator (needs `parameter = on`); `midiso_style` (`teil3` / `v10`), `midiso_low_hz`, `midiso_high_hz`, `midiso_boost_db`, `midiso_slope` |
+| `riser` | `on` / `off`: noise wash + hall + tremolo on the two mic EQ knobs, gated by the Beat FX ON button; `riser_knob` (`hi` default / `lo`), `riser_trem_shape` (`soft` / `hard`), `riser_trem_hz` (2–40, default 24), `riser_db` (-30 to -1, default -6), `riser_hz` (300–16000, default 1000), `riser_sel` (default 5) |
 | `slip` | `on` / `off`: the SHIFT slip controls and Deck settings |
 | `slipkeep` | `on` / `off`: SLIP after load |
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |

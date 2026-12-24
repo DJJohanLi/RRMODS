@@ -26,7 +26,7 @@ B=build
 VER=$(sed -n 's/^#define RRM_VERSION  *"\(.*\)"/\1/p' src/core/rrm.h)
 BUILD=$(sed -n 's/^#define RRM_BUILD  *"\(.*\)".*/\1/p' src/core/rrm.h)
 LIB=rrmods_$BUILD.so
-SRCS="src/core/rrm_core.c src/core/rrm_cpu.c src/core/rrm_leds.c src/core/rrm_hook.c src/core/rrm_bfx.c src/core/modules.c src/platform/peek.c src/platform/display.c src/platform/decks.c src/platform/media.c src/mods/rrfx/rrfx.c src/mods/colorfx/colorfx.c src/mods/ledtest/ledtest.c src/mods/observe/observe.c src/mods/menu/menu.c src/mods/fxtime/fxtime.c src/mods/jump/jump.c src/mods/wave/wave.c src/mods/screen/screen.c src/mods/prof/prof.c src/mods/pmwatch/pmwatch.c src/mods/fxeq/fxeq.c src/mods/param/param.c src/mods/mixer/mixer.c src/mods/mixer/eq600.c src/mods/keys/keys.c src/mods/beatx/beatx.c src/mods/flac/flac.c src/mods/browse/browse.c src/mods/browse/probe.c src/mods/browse/browser.c src/mods/slip/slip.c src/mods/stems/stemprobe.c src/mods/stems/stembank.c src/mods/stems/stemcache.c src/mods/stems/stemmix.c src/mods/stems/stemsrc.c src/mods/stems/stemsync.c src/mods/stems/stemctl.c src/mods/stems/stems.c third_party/dr_libs/dr_flac_impl.c"
+SRCS="src/core/rrm_core.c src/core/rrm_cpu.c src/core/rrm_leds.c src/core/rrm_hook.c src/core/rrm_bfx.c src/core/modules.c src/platform/peek.c src/platform/display.c src/platform/decks.c src/platform/media.c src/mods/rrfx/rrfx.c src/mods/colorfx/colorfx.c src/mods/ledtest/ledtest.c src/mods/observe/observe.c src/mods/menu/menu.c src/mods/fxtime/fxtime.c src/mods/jump/jump.c src/mods/wave/wave.c src/mods/screen/screen.c src/mods/prof/prof.c src/mods/pmwatch/pmwatch.c src/mods/fxeq/fxeq.c src/mods/param/param.c src/mods/midiso/midiso.c src/mods/riser/riser.c src/mods/mixer/mixer.c src/mods/mixer/eq600.c src/mods/keys/keys.c src/mods/beatx/beatx.c src/mods/flac/flac.c src/mods/browse/browse.c src/mods/browse/probe.c src/mods/browse/browser.c src/mods/slip/slip.c src/mods/stems/stemprobe.c src/mods/stems/stembank.c src/mods/stems/stemcache.c src/mods/stems/stemmix.c src/mods/stems/stemsrc.c src/mods/stems/stemsync.c src/mods/stems/stemctl.c src/mods/stems/stems.c third_party/dr_libs/dr_flac_impl.c"
 # XZ Mods files: pristine copies + our patches, prepared into build/xz (tools/xz_sync.sh)
 XZSRCS="$B/xz/pdb/pdb.c $B/xz/ui/layered_wave.c $B/xz/ui/layered_wave_source.c"
 # The XZ browser shell is not part of this build.
@@ -90,6 +90,12 @@ $CC $FPU -O2 -Wall -Wextra -o "$B/test/cfx_test" tests/cfx_test.c -lm
     || { cat "$B/test/cfx_result.txt"; exit 1; }
 grep -q 'RESULT ALL_PASS' "$B/test/cfx_result.txt"
 echo "cfx_test: ALL_PASS ($(grep -c '^PASS' "$B/test/cfx_result.txt") checks)"
+# 2a1. mid isolator and noise riser DSP (src/mods/midiso, src/mods/riser) under qemu.
+$CC $FPU -O2 -Wall -Wextra -o "$B/test/riser_test" tests/riser_test.c -lm
+(cd "$B/test" && qemu-arm-static -L "$ARM_SYSROOT" ./riser_test > riser_result.txt 2>&1) \
+    || { cat "$B/test/riser_result.txt"; exit 1; }
+grep -q 'RESULT ALL_PASS' "$B/test/riser_result.txt"
+echo "riser_test: ALL_PASS ($(grep -c '^PASS' "$B/test/riser_result.txt") checks)"
 sh tests/loader_logdir_test.sh > "$B/test/loader_logdir.txt" 2>&1 || { cat "$B/test/loader_logdir.txt"; echo "loader_logdir_test FAILED"; exit 1; }
 echo "loader_logdir_test: ALL_PASS ($(grep -c '^PASS' "$B/test/loader_logdir.txt") checks)"
 
@@ -132,7 +138,7 @@ cp "$B/$LIB" "$B/test/"
 grep -q 'RESULT ALL_PASS' "$B/test/harness_result.txt"
 echo "harness: ALL_PASS ($(grep -c '^PASS' "$B/test/harness_result.txt") checks)"
 # d39c: the two long replays (about 4 min each) first, so they run beside the short modes
-MODES="pmwatch pmwatch_refused jump_replay2 jump_replay3 mixer mixer_refused mixer_badtab mixer_badword mixer_badiso param param_refused rrfx_off rrfx_refused ledtest ledtest_refused banks observe menu menu_refused wave wave_refused wave3 fxeq keys keys_camelot keys_openkey beatx beatx_refused flac browse fb1 cpu menu_pm_refused slipprobe slipprobe_refused slip slip_refused deck fxtime fxtime_refused splash stems stems_refused stemsbank stemsctl stemsbank_probe screen screen_refused wave3x wave3i prof jump jump_refused jump_far_refused jump_far_direct jump_replay keys_deck keys_live_off"   # modules stay independent
+MODES="pmwatch pmwatch_refused jump_replay2 jump_replay3 mixer mixer_refused mixer_badtab mixer_badword mixer_badiso param param_refused midiso midiso_v10 midiso_refused midiso_noparam riser riser_refused riser_eqlow rrfx_off rrfx_refused ledtest ledtest_refused banks observe menu menu_refused wave wave_refused wave3 fxeq keys keys_camelot keys_openkey beatx beatx_refused flac browse fb1 cpu menu_pm_refused slipprobe slipprobe_refused slip slip_refused deck fxtime fxtime_refused splash stems stems_refused stemsbank stemsctl stemsbank_probe screen screen_refused wave3x wave3i prof jump jump_refused jump_far_refused jump_far_direct jump_replay keys_deck keys_live_off"   # modules stay independent
 # d30 step 11: the modes run side by side (BENCH_JOBS at a time, default 4), each with its own
 # /dev/shm and its own copy of the test folder (tools/bench_mode.sh); results print in list order.
 # BENCH_JOBS=1, or a host without unshare / mount rights, runs them one after another as before.

@@ -168,6 +168,11 @@ void  rrm_bfx_set_extra(int (*active)(void *self), rrm_fx_exec exec);
 int   rrm_bfx_dry(float *g, int n);
 uint32_t rrm_bfx_block(void);
 void  rrm_bfx_set_feed(void (*fn)(const float *music, int n));
+/* riser: inject adds to the Beat FX channel's block in place, after feed and before the stock
+ * operateBeatEffect (so with Beat FX OFF it is heard as it is; with Beat FX ON it goes through
+ * the effect too). rrm_bfx_op_hooked: 1 if operateBeatEffect is hooked (else inject never runs). */
+void  rrm_bfx_set_inject(void (*fn)(float *music, int n));
+int   rrm_bfx_op_hooked(void);
 void  rrm_bfx_poll(void);                       /* d22: BFX_TAIL lines (poll thread) */
 
 /* Each module's own interface is in src/mods/<module>/<module>.h (d19). */

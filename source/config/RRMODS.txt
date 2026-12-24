@@ -34,9 +34,41 @@ colorfx_bank4 = tremolo dubecho, zip pitch, classicsweep noise, vowel filter
 # Centre = stock sound. LINE / PORTABLE = aux works as stock. on / off
 parameter = on
 
+# MID ISOLATOR (needs parameter = on): with the AUX gain switch OFF, the AUX knob is a mid
+# isolator on both decks, after the channel EQ (UTILITY EQ CURVE = EQ): centre = off,
+# left = less mid down to a full kill, right = boost. It replaces PARAMETER.
+# After loading or switching to OFF, turn the knob to the centre once before it acts.
+# midiso_style: teil3 = after TEILE's TEIL3 B& spec (250 Hz / 3.14 kHz, 24 dB/oct, +12 dB),
+#               v10 = the DJM-V10 isolator range (+6 dB; 200 Hz / 2.5 kHz and 48 dB/oct are ours).
+# Single values: midiso_low_hz, midiso_high_hz, midiso_boost_db (3-12), midiso_slope (24 / 48).
+# A boost on a loud track can clip the master: lower TRIM first.
+# on / off
+midiso = off
+midiso_style = teil3
+
 # FX EQ: with the MIC switch OFF, the mic EQ HI / LOW knobs EQ only the effects
 # (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
 fxeq = on
+
+# RISER: a self-made "Revolo" (noise + hall + tremolo, after TEILE's Teil2). With the MIC switch
+# OFF, the Beat FX channel switch on MASTER and the Beat FX ON button lit, the two mic tone knobs
+# play a white-noise wash with its own hall into the master (no track or fader needed):
+#   MIC EQ HI  = wash volume
+#   MIC EQ LOW = tremolo speed (pulses the wash; off at the bottom, faster/deeper as you turn up)
+# The pulse is on the wash (noise + hall) only, never on the music. Echo/Delay/Flanger/Reverb keep
+# working in parallel on their own knob. Turn MIC EQ HI fully down once first (pickup safety).
+# The Beat FX ON button is the on/off: switch it off and the wash stops but the hall RINGS OUT.
+# (The physical MIC LEVEL pot is analog on the RR -- the firmware can't read it -- so the riser
+# rides the two mic tone knobs, which still send values with the mic off.)
+# riser_trem_shape = soft (smooth wobble, default) / hard (square gate/stutter).
+# riser_trem_hz = tremolo rate at the top of the knob (2-40, default 24).
+# riser_db = peak ceiling (-30 to -1, default -6); riser_hz = low-cut (300-16000, default 1000).
+# riser_sel = the Beat FX select of the MASTER position (default 5, check RISER_STATE in the log).
+# riser_knob = hi (default: volume on MIC EQ HI, tremolo on MIC EQ LOW) or lo (the two swapped).
+# fxeq uses both mic EQ knobs, so riser and fxeq can't be on together. riser_debug = on logs the
+#   knob values (RISER_DBG).
+# on / off
+riser = off
 
 # --- Decks -----------------------------------------------------------------
 # SHIFT + MEMORY = SLIP, SHIFT + DELETE = REV (hold with SLIP on),

@@ -16,6 +16,8 @@ extern const rrm_module rrm_mod_prof;      /* src/mods/prof: watch-only frame an
 extern const rrm_module rrm_mod_screen;    /* src/mods/screen: playhead LEFT, screen refresh rate (d31) */
 extern const rrm_module rrm_mod_param;     /* src/mods/param: AUX knob = Color FX PARAMETER (d23) */
 extern const rrm_module rrm_mod_fxeq;      /* src/mods/fxeq: mic EQ knobs on the effects */
+extern const rrm_module rrm_mod_midiso;    /* src/mods/midiso: AUX knob = mid isolator on both decks (needs parameter) */
+extern const rrm_module rrm_mod_riser;     /* src/mods/riser: MIC LEVEL = noise wash with its own hall, into the master */
 extern const rrm_module rrm_mod_keys;      /* src/mods/keys: key notation                */
 extern const rrm_module rrm_mod_beatx;     /* src/mods/beatx: Backspin, Rev Roll (d13)   */
 extern const rrm_module rrm_mod_flac;      /* src/mods/flac: FLAC playback (d14)         */
@@ -40,8 +42,10 @@ const rrm_module *const rrm_modules[] = {
     &rrm_mod_prof,
     &rrm_mod_fxeq,
     &rrm_mod_param,
+    &rrm_mod_midiso,                       /* after param (uses its AUX hooks) and mixer (checks the EQ slot word first) */
     &rrm_mod_keys,
     &rrm_mod_beatx,
+    &rrm_mod_riser,                        /* after fxeq / beatx: shares the core's Beat FX hook */
     &rrm_mod_flac,
     &rrm_mod_browse,
     &rrm_mod_slipctl,
