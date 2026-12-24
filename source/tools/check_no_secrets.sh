@@ -21,8 +21,8 @@ for f in $files; do
     esac
     size=$(wc -c < "$f")
     big_ok=0
-    # pinned third-party source (public domain / MIT-0 dr_flac 0.13.4, see third_party/dr_libs)
-    [ "$f" = third_party/dr_libs/dr_flac.h ] && [ "$(sha256sum "$f" | cut -c1-64)" = 1b76a2ef33ff7d14974894ad36085fa6fe8776a94c2d4493268f11fcb947ce99 ] && big_ok=1
+    # pinned third-party source (public domain / MIT-0 dr_flac 0.13.4 with one marked line of ours, see third_party/dr_libs/README.md)
+    [ "$f" = third_party/dr_libs/dr_flac.h ] && [ "$(sha256sum "$f" | cut -c1-64)" = 0d7275f01e16fed1ad071bae8684f601d741922cae80526cb7488aacc323aadb ] && big_ok=1
     # pinned XZ Mods sources (MIT; generated l10n_data.h and cable_anim_data.h): allowed only
     # while byte-identical to the SHA-256 recorded in third_party/xz/UPSTREAM.lock
     case "$f" in third_party/xz/upstream/*)

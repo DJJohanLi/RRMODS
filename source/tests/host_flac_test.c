@@ -33,22 +33,25 @@ int rrm_inline_hook(uint32_t a, uint32_t b, uint32_t c, void *f, void **o) { (vo
 
 /* ---- a FLAC: BLOCKS x 4096 frames, left = position mod 30000, right = minus that ---- */
 enum { BLK = 4096, BLOCKS = 48, FRAMES = BLK * BLOCKS };
-static uint8_t g_flac[FRAMES * 4 + BLOCKS * 64 + 100]; static size_t g_nflac;
+static uint8_t g_flac[FRAMES * 4 + BLOCKS * 64 + 100 + 65536]; static size_t g_nflac;
 static uint8_t *g_w; static uint32_t g_acc; static int g_nacc;
 static void bits(uint32_t v, int n) { for (int i = n - 1; i >= 0; i--) { g_acc = g_acc << 1 | (v >> i & 1); if (++g_nacc == 8) { *g_w++ = (uint8_t)g_acc; g_acc = 0; g_nacc = 0; } } }
 static uint8_t crc8(const uint8_t *p, size_t n) { uint8_t c = 0; while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = (uint8_t)(c & 0x80 ? c << 1 ^ 7 : c << 1); } return c; }
 static uint16_t crc16(const uint8_t *p, size_t n) { uint16_t c = 0; while (n--) { c ^= (uint16_t)(*p++ << 8); for (int i = 0; i < 8; i++) c = (uint16_t)(c & 0x8000 ? c << 1 ^ 0x8005 : c << 1); } return c; }
 static int want(uint64_t pos) { return 1 + (int)(pos % 30000); }
+static int g_quiet;                                 /* so many blocks of digital silence first: tiny frames */
+static size_t g_junk;                               /* so many bytes too many before the first frame, as some tag editors leave them */
 static void make_flac(void)
 {
     g_w = g_flac; memcpy(g_w, "fLaC", 4); g_w += 4;
     bits(0x80, 8); bits(34, 24); bits(BLK, 16); bits(BLK, 16); bits(0, 24); bits(0, 24);
     bits(44100, 20); bits(1, 3); bits(15, 5); bits(0, 4); bits(FRAMES, 32); for (int i = 0; i < 16; i++) bits(0, 8);
+    memset(g_w, 0, g_junk); g_w += g_junk;
     for (int b = 0; b < BLOCKS; b++) {
         uint8_t *f = g_w;
         bits(0x3ffe, 14); bits(0, 2); bits(12, 4); bits(9, 4); bits(1, 4); bits(4, 3); bits(0, 1); bits((uint32_t)b, 8);
         bits(crc8(f, (size_t)(g_w - f)), 8);
-        for (int c = 0; c < 2; c++) { bits(2, 8); for (int i = 0; i < BLK; i++) bits((uint32_t)(c ? -want((uint64_t)b * BLK + i) : want((uint64_t)b * BLK + i)) & 0xffff, 16); }
+        for (int c = 0; c < 2; c++) { if (b < g_quiet) { bits(0, 8); bits(0, 16); continue; } bits(2, 8); for (int i = 0; i < BLK; i++) bits((uint32_t)(c ? -want((uint64_t)b * BLK + i) : want((uint64_t)b * BLK + i)) & 0xffff, 16); }
         bits(crc16(f, (size_t)(g_w - f)), 16);
     }
     g_nflac = (size_t)(g_w - g_flac);
@@ -310,5 +313,16 @@ int main(int argc, char **argv)
         }
         f_d0(&vr);
     }
+    /* bytes too many between the header and the first frame, silent music at the start: the search for frame 0 divides by nothing,
+     * and dr_flac's own check ended the player (review of 2026-12-24) */
+    static const size_t JUNK[] = { 1, 100, 4096, 20000, 65536 }; static reader z; uint32_t dice = 12345; int wrong = 0, mute = 0;
+    g_cut = 0; g_quiet = 30;
+    for (unsigned k = 0; k < sizeof JUNK / sizeof *JUNK; k++) {
+        g_junk = JUNK[k]; make_flac();
+        if (!rd_open(&z)) { mute++; continue; }
+        for (int i = 0; i < 12; i++) { dice = dice * 1103515245u + 12345; uint32_t to = (dice >> 8) % (FRAMES - 1024); f_fileread(&z, to, o, 1024); wrong += right(o, to, 1024); if (to > BLK * 31u && silent(o, 1024)) mute++; }
+        f_d0(&z);
+    }
+    CHECK(!wrong && !mute, "F10 bytes too many before the first frame: every jump of 60 arrives, and nothing ends the player");
     RESULT();
 }
