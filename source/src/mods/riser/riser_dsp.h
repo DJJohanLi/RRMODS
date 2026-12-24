@@ -42,6 +42,9 @@
 #define RISER_QUIET_DB  -90.0f
 #define RISER_QUIET_S   0.5f
 #define RISER_CLIP      0.95f       /* soft clip of the sum above this, while sounding */
+#define RISER_TREM_MINHZ 1.0f       /* tremolo on the wash: knob just off the dead zone */
+#define RISER_TREM_MAXHZ 24.0f      /* ... up to a fast stutter at the top of the knob  */
+#define RISER_TREM_MS   20.0f       /* tremolo depth smoothing (click-free, smooth ring-out) */
 
 static const int riser_diff44[RISER_ND] = { 142, 107, 379, 277 };   /* Dattorro's input diffusers */
 typedef struct { float *buf; int len, idx; } riser_apd;
@@ -57,6 +60,7 @@ typedef struct {
     cfx_ap al[CFX_SPACE_NA], ar[CFX_SPACE_NA];
     int ok, active, quiet, quiet_max;
     float lvl, fb, damp, a;
+    float tph, trate, tdep, tdep_t, tk; int thard;   /* tremolo on the wash output (Revolo-style) */
     uint32_t blocks, clipped;   /* counters for the poll thread's log */
 } riser_t;
 
@@ -84,6 +88,7 @@ static inline void riser_ctrl(riser_t *x)
     float a = cfx_chase_step(&x->knob);
     x->a = a;
     x->lvl = x->ceil * a * a;                             /* volume only: a^2 */
+    x->tdep += (x->tdep_t - x->tdep) * x->tk;             /* smooth the tremolo depth */
 }
 
 static inline int riser_floats(float fs)
@@ -126,6 +131,7 @@ static inline void riser_init_fc(riser_t *x, float fs, float ceil_db, float fc, 
     riser_shelf(&x->air, RISER_AIR_HZ, RISER_AIR_DB, fs);
     cfx_bq_set(&x->hp1, 1, x->fc, 0.70710678f, fs); cfx_bq_coefs(&x->hp2, &x->hp1);
     x->fb = RISER_FB; x->damp = RISER_DAMP;
+    x->tk = 1.0f - cfx_exp(-(float)CFX_CTRL / (RISER_TREM_MS * 0.001f * fs));
     x->quiet_max = (int)(RISER_QUIET_S * fs);
     riser_ctrl(x);
     if (!mem || riser_floats(fs) > cap) return;
@@ -151,6 +157,14 @@ static inline void riser_init_fc(riser_t *x, float fs, float ceil_db, float fc, 
 static inline void riser_init(riser_t *x, float fs, float ceil_db, float *mem, int cap)
 { riser_init_fc(x, fs, ceil_db, RISER_FC, mem, cap); }
 static inline void riser_set(riser_t *x, float amount) { x->knob.target = cfx_clamp(amount, 0.0f, 1.0f); }
+/* Tremolo on the wash output (noise + hall, Revolo-style): rate in Hz (0 = none), depth 0..1
+ * (smoothed, so a drop to 0 lets the hall ring out smoothly), hard = square gate else smooth. */
+static inline void riser_set_trem(riser_t *x, float rate, float depth, int hard)
+{
+    x->trate = rate < 0.0f ? 0.0f : rate;
+    x->tdep_t = cfx_clamp(depth, 0.0f, 1.0f);
+    x->thard = hard;
+}
 
 /* Adds the riser to music (n stereo frames, in place). Returns 1 if anything was added. */
 static inline int riser_process(riser_t *x, float *music, int n)
@@ -190,6 +204,17 @@ static inline int riser_process(riser_t *x, float *music, int n)
         for (int j = 0; j < m; j++) {
             float ol = riser_soft(cfx_bq_l(&x->air, RISER_DRY * nl[j] + RISER_WET * wl[j]), 0.5f * x->ceil, x->ceil);
             float orr = riser_soft(cfx_bq_r(&x->air, RISER_DRY * nr[j] + RISER_WET * wr[j]), 0.5f * x->ceil, x->ceil);
+            if (x->trate > 0.0f) {                         /* tremolo on the wash output (noise + hall) */
+                x->tph += x->trate * (1.0f / x->fs);
+                if (x->tph >= 1.0f) x->tph -= 1.0f;
+                if (x->tdep > 0.0001f) {
+                    float u;
+                    if (x->thard) u = x->tph < 0.5f ? 0.0f : 1.0f;
+                    else { float t = x->tph < 0.5f ? x->tph + x->tph : 2.0f - (x->tph + x->tph); u = t * t * (3.0f - 2.0f * t); }
+                    float g = 1.0f - x->tdep * u;
+                    ol *= g; orr *= g;
+                }
+            }
             float al = cfx_absf(ol), ar = cfx_absf(orr);
             if (al > pk) pk = al;
             if (ar > pk) pk = ar;
