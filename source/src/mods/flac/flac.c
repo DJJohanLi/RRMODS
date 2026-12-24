@@ -56,7 +56,10 @@ static int g_on;
 typedef int (*fn_sread)(void *s, void *buf, int n);
 typedef int (*fn_sset)(void *s, int64_t pos);
 typedef int64_t (*fn_slen)(void *s);
-static void *stream_of(void *rd) { return *(void **)((char *)rd + 4); }
+typedef void (*fn_dtor)(void *);
+static void **stream_slot(void *rd) { return (void **)((char *)rd + WAV_STREAM_OFF); }
+static void *stream_of(void *rd) { return *stream_slot(rd); }
+static void s_delete(void *s) { ((fn_dtor)(uintptr_t)(*(uint32_t **)s)[STREAM_D0_SLOT])(s); }
 static int s_read(void *s, void *b, int n) { return ((fn_sread)(uintptr_t)(*(uint32_t **)s)[4])(s, b, n); }
 static int s_set(void *s, int64_t p) { return ((fn_sset)(uintptr_t)(*(uint32_t **)s)[23])(s, p); }
 static int64_t s_len(void *s) { return ((fn_slen)(uintptr_t)(*(uint32_t **)s)[2])(s); }
@@ -75,9 +78,15 @@ static double cos_r(double x) { return sin_r(x + 1.5707963267948966); }
 
 /* ---- per reader state ---- */
 #define NST 8
+#define SEEK_RETRY     4096u                        /* frames of silence after a failed seek before the next try ... */
+#define SEEK_RETRY_MAX 65536u                       /* ... doubled per failure up to this (1.5 s at 44.1 kHz) */
+#define FREE_STEP_US   500                          /* st_free waits for a running read in steps of this ... */
+#define FREE_WARN_MS   2000                         /* log a slow unload once ... */
+#define FREE_MAX_MS    5000                         /* then detach a verified stream and defer its deletion */
+#define OUT_CHUNK      1024                         /* bounded staging buffer; no allocation on the playback path */
 #define MAXTAP 192
 typedef struct {
-    void *rd;                                       /* reader object (NULL = free) */
+    void *stream;                                   /* captured once; callbacks never dereference the reader */
     drflac *f;
     int64_t spos, slen;                             /* stream position / length (bytes, from base) */
     int64_t base;                                   /* d29 step 2: bytes of an ID3v2 tag before fLaC */
@@ -90,26 +99,120 @@ typedef struct {
     int ch;
     float buf[1024 * 8];
     int bn, bi;                                     /* decoded chunk: frames, next */
+    uint32_t gap;                                   /* frames until the next try after a failed seek (0 = the last seek worked) */
+    uint64_t mute_from, mute_to;                    /* while gap: these positions play silence without a new seek */
+    uint64_t cut;                                   /* output frames from here are past the file's real data (cut short): silence, no reads */
+    int eof;                                        /* a stream read stopped at the file's end (not a read error) */
+    int dirty;                                      /* a read or seek failed: restart dr_flac before the next seek */
+    volatile int gone;                              /* stop further stream calls */
+    volatile int detached, writing;                /* after retirement, do not touch the caller's output buffer */
+    float pcm[2 * OUT_CHUNK];
 } fstate;
-static fstate *g_st[NST];
+/* One slot per open FLAC. A read finds its state here without a lock: it counts itself in (busy),
+ * checks that the slot is still its reader's, and counts itself out when it is done. st_free takes
+ * rd away first and frees only once nobody is counted in. Both sides use seq_cst, so either the
+ * read sees rd gone, or st_free sees the read. g_mx is only for the threads that load and unload. */
+static struct { void *volatile rd; fstate *volatile s; volatile int busy; volatile unsigned generation; } g_slot[NST];
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
+static volatile uint32_t g_first_fail;
+static volatile uint32_t g_seek_fail, g_free_wait, g_free_slow, g_free_left, g_cuts;
 static volatile uint32_t g_loads, g_flac_ok, g_flac_fail, g_listed, g_reads, g_seeks, g_tagged, g_tag_fail;
 
-static fstate *st_get(void *rd)
+static fstate *st_use(void *rd, int *slot)          /* counted in; NULL: not ours (nothing to undo) */
 {
-    fstate *r = NULL;
-    pthread_mutex_lock(&g_mx);
-    for (int i = 0; i < NST; i++) if (g_st[i] && g_st[i]->rd == rd) { r = g_st[i]; break; }
-    pthread_mutex_unlock(&g_mx);
-    return r;
+    for (int i = 0; i < NST; i++) {
+        unsigned gen = __atomic_load_n(&g_slot[i].generation, __ATOMIC_SEQ_CST);
+        if (__atomic_load_n(&g_slot[i].rd, __ATOMIC_SEQ_CST) != rd) continue;
+        __atomic_add_fetch(&g_slot[i].busy, 1, __ATOMIC_SEQ_CST);
+        if (__atomic_load_n(&g_slot[i].rd, __ATOMIC_SEQ_CST) == rd && __atomic_load_n(&g_slot[i].generation, __ATOMIC_SEQ_CST) == gen) { *slot = i; return __atomic_load_n(&g_slot[i].s, __ATOMIC_ACQUIRE); }
+        __atomic_sub_fetch(&g_slot[i].busy, 1, __ATOMIC_SEQ_CST);
+    }
+    return NULL;
 }
-static void st_free(void *rd)
+static void st_done(int slot) { __atomic_sub_fetch(&g_slot[slot].busy, 1, __ATOMIC_SEQ_CST); }
+/* A closing slot is reserved until its owner frees it. A deferred stream destructor can
+ * itself wait for a firmware thread, so run it off the loader and poll threads, and do
+ * not hold g_mx across it. At most NST cleanup threads can exist (one per occupied slot). */
+static void st_release(int i, fstate *s)
 {
-    fstate *r = NULL;
+    if (s->f) drflac_close(s->f);
+    if (s->detached) s_delete(s->stream);
     pthread_mutex_lock(&g_mx);
-    for (int i = 0; i < NST; i++) if (g_st[i] && g_st[i]->rd == rd) { r = g_st[i]; g_st[i] = NULL; break; }
+    free(s);
+    __atomic_store_n(&g_slot[i].s, (fstate *)NULL, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_mx);
-    if (r) { if (r->f) drflac_close(r->f); free(r); }
+}
+static void *st_deferred(void *arg)
+{
+    int i = (int)(uintptr_t)arg;
+    pthread_mutex_lock(&g_mx);                     /* the unload publishes ownership before releasing this lock */
+    fstate *s = __atomic_load_n(&g_slot[i].s, __ATOMIC_ACQUIRE);
+    pthread_mutex_unlock(&g_mx);
+    while (__atomic_load_n(&g_slot[i].busy, __ATOMIC_SEQ_CST)) usleep(FREE_STEP_US);
+    st_release(i, s);
+    rrm_log("FLAC_UNLOAD deferred stream released after the read returned");
+    return NULL;
+}
+
+/* Only the verified, independently allocated PageBufferedInputStream may be detached.
+ * The stock reader destructor skips its stream if reader +4 is NULL (rr108.h). Transfer
+ * ownership before it runs; a cleanup thread owns the detached stream until all reads
+ * finish. If the class or worker creation cannot be confirmed, wait rather than free
+ * an active stream. No lock or allocation is added to the normal playback path. */
+static int st_detach(int i, void *rd, fstate *s)
+{
+    if (stream_of(rd) != s->stream || *(uint32_t *)s->stream != PAGE_STREAM_VPTR ||
+        (*(uint32_t **)s->stream)[STREAM_D0_SLOT] != PAGE_STREAM_D0) return 0;
+    pthread_attr_t attr;
+    if (pthread_attr_init(&attr)) return 0;
+    pthread_t thread;
+    int rc = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (!rc) rc = pthread_create(&thread, &attr, st_deferred, (void *)(uintptr_t)i);
+    pthread_attr_destroy(&attr);
+    if (rc) return 0;
+    __atomic_store_n(&s->detached, 1, __ATOMIC_SEQ_CST);
+    while (__atomic_load_n(&s->writing, __ATOMIC_SEQ_CST)) usleep(FREE_STEP_US);
+    *stream_slot(rd) = NULL;
+    return 1;
+}
+
+static int st_free(void *rd)
+{
+    int i, waited = 0, slow = 0, tried = 0;
+    fstate *s = NULL;
+    pthread_mutex_lock(&g_mx);
+    for (i = 0; i < NST; i++) if (g_slot[i].rd == rd) {
+        s = __atomic_load_n(&g_slot[i].s, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&g_slot[i].rd, (void *)NULL, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&s->gone, 1, __ATOMIC_SEQ_CST);
+        break;
+    }
+    pthread_mutex_unlock(&g_mx);
+    if (i == NST) return 0;
+    long t0 = rrm_now_ms();
+    while (__atomic_load_n(&g_slot[i].busy, __ATOMIC_SEQ_CST)) {
+        long t = rrm_now_ms() - t0;
+        if (!slow && t >= FREE_WARN_MS) { slow = 1; rrm_log("FLAC_UNLOAD waiting more than %d ms for an active stream call", FREE_WARN_MS); }
+        if (!tried && t >= FREE_MAX_MS) {
+            tried = 1;
+            pthread_mutex_lock(&g_mx);
+            if (st_detach(i, rd, s)) {
+                g_free_wait++; g_free_slow++; g_free_left++;
+                pthread_mutex_unlock(&g_mx);
+                rrm_log("FLAC_UNLOAD stream detached after %d ms; deletion deferred until the read returns", FREE_MAX_MS);
+                return 1;
+            }
+            pthread_mutex_unlock(&g_mx);
+            rrm_log("FLAC_UNLOAD cannot detach stream safely; waiting for the active call");
+        }
+        usleep(FREE_STEP_US); waited = 1;
+    }
+    pthread_mutex_lock(&g_mx);
+    if (waited) g_free_wait++;
+    if (slow) g_free_slow++;
+    pthread_mutex_unlock(&g_mx);
+    st_release(i, s);                              /* stock still owns the stream */
+    return 1;
 }
 
 /* dr_flac callbacks on the player's stream */
@@ -117,20 +220,23 @@ static size_t cb_read(void *u, void *out, size_t n)
 {
     fstate *s = u; size_t got = 0;
     while (got < n) {
+        if (__atomic_load_n(&s->gone, __ATOMIC_SEQ_CST)) break;   /* the reader is being destroyed */
         int want = n - got > 65536 ? 65536 : (int)(n - got);
-        int r = s_read(stream_of(s->rd), (char *)out + got, want);
+        int r = s_read(s->stream, (char *)out + got, want);
         if (r <= 0) break;
         got += (size_t)r;
     }
     s->spos += (int64_t)got;
+    s->eof = got < n && s->slen > 0 && s->spos >= s->slen;   /* this read stopped at the file's end; a later failing read clears it (a stick error, not a cut) */
     return got;
 }
 static drflac_bool32 cb_seek(void *u, int off, drflac_seek_origin o)
 {
     fstate *s = u;
+    if (__atomic_load_n(&s->gone, __ATOMIC_SEQ_CST)) return DRFLAC_FALSE;
     int64_t p = o == DRFLAC_SEEK_SET ? off : o == DRFLAC_SEEK_CUR ? s->spos + off : s->slen + off;
     if (p < 0 || (s->slen > 0 && p > s->slen)) return DRFLAC_FALSE;
-    if (!s_set(stream_of(s->rd), s->base + p)) return DRFLAC_FALSE;
+    if (!s_set(s->stream, s->base + p)) return DRFLAC_FALSE;
     s->spos = p;
     return DRFLAC_TRUE;
 }
@@ -151,56 +257,106 @@ static void fir_design(fstate *s)
     s->ntap = L;
 }
 
-/* next source frame (stereo), 0 after the end */
-static void src_frame(fstate *s, float *l, float *r)
+/* next source frame (stereo). 0: no more data before the file's known end; the caller seeks afresh
+ * rather than calling these zero frames the next positions in the track. */
+static int src_frame(fstate *s, float *l, float *r)
 {
     if (s->bi >= s->bn) {
         s->bn = s->f ? (int)drflac_read_pcm_frames_f32(s->f, 1024, s->buf) : 0;
         s->bi = 0;
-        if (s->bn <= 0) { s->bn = 0; *l = *r = 0.f; s->src_next++; return; }
+        if (s->bn <= 0) {
+            s->bn = 0;
+            if (s->f && s->src_next >= s->f->totalPCMFrameCount) { *l = *r = 0.f; return 1; }  /* end of track: silence, not a read error */
+            return 0;
+        }
     }
     const float *p = s->buf + s->bi * s->ch;
     *l = p[0]; *r = s->ch > 1 ? p[1] : p[0];
     s->bi++; s->src_next++;
+    return 1;
 }
 static void push(fstate *s, float l, float r) { s->hist[s->hp][0] = l; s->hist[s->hp][1] = r; s->hp = (s->hp + 1) % s->ntap; }
 
-/* position the decoder so that the next output frame is pos */
-static void seek_out(fstate *s, uint64_t pos)
+/* position the decoder so that the next output frame is pos. 0: dr_flac could not seek (read error,
+ * damaged file); it then stands at its old frame or at 0, so nothing it decodes belongs to pos. */
+static void seek_failed(fstate *s, uint64_t pos, uint64_t n)
 {
-    g_seeks++;
+    g_seek_fail++;
+    s->gap = !s->gap ? SEEK_RETRY : s->gap < SEEK_RETRY_MAX ? s->gap * 2 : SEEK_RETRY_MAX;
+    s->mute_from = pos; s->mute_to = pos + n + s->gap;
+}
+
+/* After a failed read or seek, dr_flac's frame count and the stream's byte position may disagree, and
+ * dr_flac answers a seek to the frame it thinks it is on with "already there", without reading. Its seek
+ * to frame 0 is the one that always starts again from the first frame and clears the frame state, so go
+ * there first; when it already counts 0, step to frame 1 first, so that the seek to 0 is a real one.
+ * Public calls only, no allocation. 0: the stick still does not answer. */
+static int restart(drflac *f)
+{
+    if (f->currentPCMFrame == 0 && !drflac_seek_to_pcm_frame(f, 1)) return 0;
+    return drflac_seek_to_pcm_frame(f, 0) && f->currentPCMFrame == 0;
+}
+static void cut_at(fstate *s, uint64_t pos)         /* the file's data ends before this output frame */
+{
+    if (pos < s->cut) { s->cut = pos; g_cuts++; }
+    s->gap = 0;
+}
+
+static int seek_out(fstate *s, uint64_t pos)
+{
     uint64_t s0 = pos * (uint64_t)s->D, start = s->ntap && s0 >= (uint64_t)(s->ntap - 1) ? s0 - (uint64_t)(s->ntap - 1) : (s->ntap ? 0 : s0);
-    if (s->f) drflac_seek_to_pcm_frame(s->f, start);
-    s->bn = s->bi = 0; s->src_next = start; s->out_next = pos;
+    s->bn = s->bi = 0;
+    if (s->f) {
+        if (s->dirty) { if (!restart(s->f)) return 0; s->dirty = 0; }
+        if (!drflac_seek_to_pcm_frame(s->f, start)) { s->dirty = 1; return 0; }
+        s->eof = 0;                                  /* only the read below says whether the data is there */
+        /* dr_flac's same-frame seek path can succeed without I/O, so the first read must succeed too. */
+        s->bn = (int)drflac_read_pcm_frames_f32(s->f, 1024, s->buf);
+        if (s->bn <= 0) { s->bn = 0; if (start < s->f->totalPCMFrameCount) { s->dirty = 1; return 0; } }
+    }
+    s->src_next = start; s->out_next = pos;
     if (s->ntap) {
         memset(s->hist, 0, sizeof s->hist); s->hp = 0;
-        while (s->src_next < s0) { float l, r; src_frame(s, &l, &r); push(s, l, r); }
+        while (s->src_next < s0) { float l, r; if (!src_frame(s, &l, &r)) { s->dirty = 1; return 0; } push(s, l, r); }
     }
+    return 1;
+}
+/* out_next = pos, or 0 = play silence for this read. A failed seek is tried again after gap frames,
+ * at once when the player asks for a place outside the muted stretch (the DJ jumps). */
+static int seek_ready(fstate *s, uint64_t pos, uint64_t n)
+{
+    if (pos >= s->out_len || pos >= s->cut) return 0;   /* past the end, or past the data of a file cut short: silence, no reads */
+    if (s->gap ? pos >= s->mute_from && pos + n <= s->mute_to : pos == s->out_next) return !s->gap;
+    g_seeks++;
+    s->eof = 0;
+    if (seek_out(s, pos)) { s->gap = 0; return 1; }
+    if (s->eof) cut_at(s, pos);                      /* the seek or its first read ran into the file's end */
+    else seek_failed(s, pos, n);
+    return 0;
 }
 
 /* ---- our vtable entries ---- */
-typedef void (*fn_dtor)(void *);
 static void f_d1(void *rd) { st_free(rd); ((fn_dtor)(uintptr_t)WAV_D1)(rd); }
 static void f_d0(void *rd) { st_free(rd); ((fn_dtor)(uintptr_t)WAV_D0)(rd); }
 
 static int f_analyze(void *rd, const void *vbr)
 {
     (void)vbr;
-    if (!stream_of(rd)) return 0;
     st_free(rd);
+    if (!stream_of(rd)) return 0;
     fstate *s = calloc(1, sizeof *s);
     if (!s) return 0;
-    s->rd = rd;
-    s->slen = s_len(stream_of(rd));
+    s->stream = stream_of(rd);
+    s->slen = s_len(s->stream);
     /* d29 step 2: dr_flac 0.13.4's own ID3 skip fails on a tagged file (T2_flac44.flac, bench), so
      * dr_flac sees the file from fLaC on: every read and seek is moved by the tag's size. */
     uint8_t id[10];
-    s_set(stream_of(rd), 0);
-    if (s->slen > 52 && s_read(stream_of(rd), (char *)id, 10) == 10 && !memcmp(id, "ID3", 3) && !((id[6] | id[7] | id[8] | id[9]) & 0x80)) {
+    s_set(s->stream, 0);
+    if (s->slen > 52 && s_read(s->stream, (char *)id, 10) == 10 && !memcmp(id, "ID3", 3) && !((id[6] | id[7] | id[8] | id[9]) & 0x80)) {
         int64_t b = 10 + ((int64_t)id[6] << 21 | (int64_t)id[7] << 14 | (int64_t)id[8] << 7 | id[9]) + ((id[5] & 0x10) ? 10 : 0);
         if (b + 42 < s->slen) { s->base = b; s->slen -= b; }
     }
-    s_set(stream_of(rd), s->base);
+    s_set(s->stream, s->base);
     s->spos = 0;
     s->f = drflac_open(cb_read, cb_seek, cb_tell, s, NULL);
     if (!s->f) { free(s); return 0; }
@@ -211,11 +367,15 @@ static int f_analyze(void *rd, const void *vbr)
     s->rate_in = r;
     fir_design(s);
     s->out_len = s->f->totalPCMFrameCount / (uint64_t)s->D;
-    seek_out(s, 0);
-    g_seeks--;
+    s->cut = s->out_len;
+    if (!seek_out(s, 0)) { g_first_fail++; drflac_close(s->f); free(s); return 0; }   /* the stick did not give the first frames */
     pthread_mutex_lock(&g_mx);
     int slot = -1;
-    for (int i = 0; i < NST; i++) if (!g_st[i]) { g_st[i] = s; slot = i; break; }
+    for (int i = 0; i < NST && slot < 0; i++) if (!__atomic_load_n(&g_slot[i].s, __ATOMIC_ACQUIRE) && !__atomic_load_n(&g_slot[i].busy, __ATOMIC_SEQ_CST)) {
+        __atomic_store_n(&g_slot[i].s, s, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&g_slot[i].generation, 1, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&g_slot[i].rd, rd, __ATOMIC_SEQ_CST); slot = i;
+    }
     pthread_mutex_unlock(&g_mx);
     if (slot < 0) { drflac_close(s->f); free(s); return 0; }
     char *o = (char *)rd;
@@ -231,23 +391,66 @@ static int f_analyze(void *rd, const void *vbr)
     return 1;
 }
 
-static void f_fileread(void *rd, unsigned long pos, float *out, unsigned long n)
+/* 0: a read failed before the file's end. Nothing was advanced, so the caller can seek to this block
+ * again when the stick answers; until then these frames are silent. */
+static int decode(fstate *s, float *out, unsigned long n)
 {
-    fstate *s = st_get(rd);
-    g_reads++;
-    if (!s) { memset(out, 0, n * 8); return; }
-    if (pos != s->out_next) seek_out(s, pos);
     for (unsigned long i = 0; i < n; i++) {
         uint64_t j = s->out_next;
-        if (j >= s->out_len) { out[2 * i] = out[2 * i + 1] = 0.f; s->out_next++; continue; }
-        if (!s->ntap) { src_frame(s, &out[2 * i], &out[2 * i + 1]); s->out_next++; continue; }
+        if (j >= s->out_len || j >= s->cut) { out[2 * i] = out[2 * i + 1] = 0.f; s->out_next++; continue; }
+        if (!s->ntap) {
+            if (!src_frame(s, &out[2 * i], &out[2 * i + 1])) { memset(out, 0, n * 8); return 0; }
+            s->out_next++; continue;
+        }
         uint64_t need = j * (uint64_t)s->D;                 /* source frame at the FIR's newest tap */
-        while (s->src_next <= need) { float l, r; src_frame(s, &l, &r); push(s, l, r); }
+        while (s->src_next <= need) { float l, r; if (!src_frame(s, &l, &r)) { memset(out, 0, n * 8); return 0; } push(s, l, r); }
         float al = 0.f, ar = 0.f; int k = s->hp;           /* hp = oldest */
         for (int t = 0; t < s->ntap; t++) { al += s->h[t] * s->hist[k][0]; ar += s->h[t] * s->hist[k][1]; if (++k == s->ntap) k = 0; }
         out[2 * i] = al; out[2 * i + 1] = ar;
         s->out_next++;
     }
+    return 1;
+}
+/* Protect publication of a decoded block separately from the potentially blocking
+ * stream call. The caller may release its output buffer once a timed-out reader has
+ * been destroyed, so decode into per-reader staging and never copy after detachment. */
+static int publish_pcm(fstate *s, float *out, unsigned long offset, const float *pcm, unsigned long n)
+{
+    __atomic_add_fetch(&s->writing, 1, __ATOMIC_SEQ_CST);
+    int live = !__atomic_load_n(&s->detached, __ATOMIC_SEQ_CST);
+    if (live) {
+        if (pcm) memcpy(out + 2 * offset, pcm, n * 8);
+        else memset(out + 2 * offset, 0, n * 8);
+    }
+    __atomic_sub_fetch(&s->writing, 1, __ATOMIC_SEQ_CST);
+    return live;
+}
+
+/* The playback path counts readers in and out without a mutex. */
+static void f_fileread(void *rd, unsigned long pos, float *out, unsigned long n)
+{
+    int slot = -1;
+    fstate *s = st_use(rd, &slot);
+    g_reads++;
+    if (!s) { memset(out, 0, n * 8); return; }
+    if (!seek_ready(s, pos, n)) publish_pcm(s, out, 0, NULL, n);
+    else {
+        s->eof = 0;
+        for (unsigned long i = 0; i < n;) {
+            unsigned long count = n - i > OUT_CHUNK ? OUT_CHUNK : n - i;
+            if (__atomic_load_n(&s->gone, __ATOMIC_SEQ_CST)) { publish_pcm(s, out, 0, NULL, n); break; }
+            if (!decode(s, s->pcm, count)) {
+                s->dirty = 1;
+                if (s->eof) cut_at(s, pos); else seek_failed(s, pos, n);
+                publish_pcm(s, out, 0, NULL, n);
+                break;
+            }
+            if (__atomic_load_n(&s->gone, __ATOMIC_SEQ_CST)) { publish_pcm(s, out, 0, NULL, n); break; }
+            if (!publish_pcm(s, out, i, s->pcm, count)) break;
+            i += count;
+        }
+    }
+    st_done(slot);
 }
 
 static uint32_t g_vt[10];                           /* [0] offset-to-top, [1] RTTI, [2..9] entries */
@@ -270,18 +473,31 @@ static char g_seen_ext[NSEEN][8]; static int g_nseen;
 static int h_fo(void *rd, const void *track)
 {
     const char *path = (const char *)track;
+    /* fileOpen replaces the stream pointer. Drain an existing FLAC first if the
+     * player reuses the same reader, and return its vtable to stock for format selection. */
+    if (*(uint32_t *)rd == (uint32_t)(uintptr_t)&g_vt[2]) {
+        if (st_free(rd) && stream_of(rd)) {
+            void *old = stream_of(rd);
+            *stream_slot(rd) = NULL;
+            s_delete(old);
+        }
+        *(uint32_t *)rd = WAV_VPTR;
+    }
     int fl = g_on && *(uint32_t *)rd == WAV_VPTR && ends_flac(path);
     if (fl) *(uint32_t *)rd = (uint32_t)(uintptr_t)&g_vt[2];
     long t0 = rrm_now_ms();
+    uint32_t first0 = g_first_fail;
     int rc = g_fo(rd, track);
     g_loads++;
     if (fl) {
-        fstate *s = st_get(rd);
+        int slot = -1;
+        fstate *s = st_use(rd, &slot);
         if (rc == 0 && s) {
             g_flac_ok++;
             rrm_log("FLAC_LOAD ok %u Hz %u ch -> %u Hz, %llu frames, %ld ms: %.200s", s->rate_in, s->ch, s->rate_in / (unsigned)s->D,
                     (unsigned long long)s->out_len, rrm_now_ms() - t0, path);
-        } else { g_flac_fail++; rrm_log("FLAC_LOAD failed rc=%d (not a FLAC we can play, or unsupported rate): %.200s", rc, path); }
+        } else { g_flac_fail++; rrm_log("FLAC_LOAD failed rc=%d (%s): %.200s", rc, g_first_fail != first0 ? "the first read from the stick failed" : "not a FLAC we can play, or unsupported rate", path); }
+        if (s) st_done(slot);
         return rc;
     }
     /* probe: one line per new extension and source, so the log shows what loads */
@@ -437,8 +653,8 @@ static void flac_poll(void)
     if (!g_on || now - g_ms < 30000) return;
     g_ms = now;
     if (g_loads != g_pl || g_reads != g_pr)
-        rrm_log("FLAC_STAT loads %u (FLAC ok %u, failed %u), FLAC files listed in folders %u (info read %u, not FLAC %u), reads %u, seeks %u",
-                g_loads, g_flac_ok, g_flac_fail, g_listed, g_tagged, g_tag_fail, g_reads, g_seeks);
+        rrm_log("FLAC_STAT loads %u (FLAC ok %u, failed %u), FLAC files listed in folders %u (info read %u, not FLAC %u), reads %u, seeks %u (failed %u), files cut short %u, unloads that waited for a read %u (over 2 s %u, stream detached %u)",
+                g_loads, g_flac_ok, g_flac_fail, g_listed, g_tagged, g_tag_fail, g_reads, g_seeks, g_seek_fail, g_cuts, g_free_wait, g_free_slow, g_free_left);
     g_pl = g_loads; g_pr = g_reads;
 }
 

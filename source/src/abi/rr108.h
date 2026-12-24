@@ -501,6 +501,8 @@
 #define KEYS_REC_N         548u
 #define KEYS_SEM_VAR       0x01e2ab14u           /* .bss: the semaphore id          */
 #define KEYS_POL_SEM       0x0013ef74u           /* pol_sem(id): 0 taken, -50 busy  */
+/* the browse task writes the list rows (KEYS_BRW_LINE) without this semaphore, and fills some rows from a path
+ * the DsqlKey_GetName hook does not see (issue #1): both *unconfirmed*, from the bench and the issue report. */
 #define KEYS_PS_W0         0xe3a01000u           /* mov r1, #0                      */
 #define KEYS_PS_W1         0xeaffffc7u           /* b twai_sem 0x13ee9c             */
 #define KEYS_SIG_SEM       0x0013ee2cu           /* sig_sem(id)                     */
@@ -559,6 +561,15 @@
 #define WAV_VPTR           0x003a7640u           /* vtable for common::FileReadWav + 8 */
 #define WAV_D1             0x00036088u           /* ~FileReadWav() */
 #define WAV_D0             0x00036104u           /* deleting destructor */
+/* CODE: fileOpen stores an independently allocated PageBufferedInputStream at reader +4.
+ * WAV_D0/D1 clear that pointer and call the stream vtable's deleting destructor (+4)
+ * only if the pointer is non-null. PageBufferedInputStream owns its underlying stream
+ * and worker; its deleting destructor joins that worker and frees the stream object.
+ * The caller's locking/thread affinity is unconfirmed. */
+#define WAV_STREAM_OFF     4u
+#define STREAM_D0_SLOT    1u
+#define PAGE_STREAM_VPTR  0x003a7778u
+#define PAGE_STREAM_D0    0x00036900u
 #define WAV_TYPEINFO       0x003a7678u
 
 /* ---- Modern PLAY (d21): stock UiGetPlayTime 0x000dec90 -> ui::StatWatcher::getPlayTime ----

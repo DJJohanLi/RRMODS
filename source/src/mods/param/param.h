@@ -17,6 +17,9 @@ float rrm_param_amount(void);
 /* Knob value 0..1 and switch value as the stock handler last saw them (-1 unknown). */
 int   rrm_param_info(float *knob, int *sw, int *att, int *active);
 
+/* The AUX knob was turned for something else (SHIFT + AUX), its events do not come here. Any thread. */
+void  rrm_param_away(void);
+
 /* The knob's raw value (0..1) -> signed amount, with a centre dead zone. */
 static inline float rrm_param_map(float v)
 {

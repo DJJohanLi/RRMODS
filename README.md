@@ -1,6 +1,6 @@
 ![RRMODS](images/rrmods-social-preview.png)
 
-# RRMODS v1.1.0 for the Pioneer XDJ-RR
+# RRMODS v1.1.1 for the Pioneer XDJ-RR
 
 **Features that were already in the XDJ-RR, switched on, plus a few new ones.** RRMODS runs from a
 USB stick, in RAM only. It doesn't install anything, and powering the unit off and on brings
@@ -47,7 +47,7 @@ along with a lot more.
 
 You need a USB stick formatted **FAT32**.
 
-1. Download [`RRMODS-v1.1.0.zip`](RRMODS-v1.1.0.zip) (also under [Releases](../../releases)) and unzip it.
+1. Download [`RRMODS-v1.1.1.zip`](RRMODS-v1.1.1.zip) (also under [Releases](../../releases)) and unzip it.
 2. Copy **`autoexec.bin`** and **`RRMODS.txt`** to the **root** of the stick, not into a folder.
    Your music can be on the same stick.
 3. Power on the XDJ-RR and wait until it has **fully booted**.
@@ -149,6 +149,8 @@ You can set up your own banks in `RRMODS.txt` (see [Settings](#settings-rrmodstx
 Pioneer's bigger mixers have a PARAMETER knob that changes how each Color FX sounds, and the
 XDJ-RR has Pioneer's PARAMETER code but never uses it. With the **AUX gain switch OFF**, the
 **AUX knob** becomes PARAMETER, shared by both decks. At the centre every effect sounds stock.
+**Turn the knob to its centre once to pick it up:** until then it does nothing, wherever it rests,
+and every effect sounds stock. Do the same again if you turned it while the aux input was in use.
 
 | Effect | Knob left | Knob right |
 |---|---|---|
@@ -173,6 +175,7 @@ With the **MIC switch OFF**, the mic's **EQ HI** and **EQ LOW** knobs shape only
 the effects, Beat FX and Color FX: fully left −26 dB, centre 0 dB, fully right +6 dB. Take the
 lows out of an echo tail while the track plays on untouched. Switch the MIC on (or TALKOVER) and
 the knobs belong to the mic again. The Color FX FILTER is left alone (it is an EQ itself).
+As with PARAMETER, each knob does nothing until you have turned it to its centre once.
 
 ### Slip mode, reverse and vinyl brake
 
@@ -223,11 +226,15 @@ page 2 for **page 3**: pads −16 / +16 / −32 / +32 beats. Press it on page 3 
 −64 / +64 / −128 / +128. Press it on page 4 to go back to page 1. Left pads jump back, right pads
 forward.
 
-The screen shows the page (`PAGE 3`) and each jump (`JUMP −16`) on the MODS menu readout; the
-BEAT JUMP LED blinks on page 3, and more slowly on page 4. Jumps work while
+The screen shows the page (`PAGE 3`) and each jump (`JUMP −16`) on the MODS menu readout (the
+player's own beat jump number only knows 1, 2, 4 and 8); the
+BEAT JUMP LED blinks evenly on page 3 and flashes twice, then pauses, on page 4. Jumps work while
 playing or paused, move a running loop along, and wait for the beat with QUANTIZE on, like the
 stock pads. Very quick repeated presses can be skipped while the previous jump is still under
-way. Another pad-mode button, a track load or SHIFT + pad leaves pages 3 and 4.
+way. Another pad-mode button, a track load or SHIFT + pad leaves pages 3 and 4. By default
+(`jump_remember = on`), BEAT JUMP after another pad-mode button brings that deck back to the page it
+was on (a track load or SHIFT + pad still goes back to the stock pages). Set `jump_remember = off` for
+v1.1.0's behaviour.
 
 ### Stems
 
@@ -337,6 +344,7 @@ on. The most useful lines:
 | `wave`, `wave_overview` | `on` / `off`: 3-band waveforms, and the overview too |
 | `screen`, `playhead` | `on` / `off`: MODS menu > Playhead; `left` / `centre` |
 | `jump` | `on` / `off`: beat jump pages 3 and 4 |
+| `jump_remember` | `on` / `off` (default `on`): back to page 3 or 4 after another pad mode |
 | `stems` | `on` / `off`: stems playback |
 | `mixer`, `eqcurve` | `on` / `off`: MODS menu > Mixer; Channel EQ start value `stock` / `djm600` |
 | `keys` | `exported`, `camelot`, `classic`, `openkey`, `off` |
@@ -428,6 +436,6 @@ by David Reid (public domain / MIT-0). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_
 ## License and source
 
 RRMODS is free software under the **GNU GPL v3.0 or later** ([LICENSE](LICENSE)). This repository
-holds the release, its documentation and the full source code of v1.1.0 in
+holds the release, its documentation and the full source code of v1.1.1 in
 [`source/`](source/) (see [source/README.md](source/README.md) for building). It contains no
 Pioneer / AlphaTheta firmware, code, keys or graphics.

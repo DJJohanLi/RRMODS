@@ -49,6 +49,7 @@ struct lib {
     uint32_t *stems, nstems;             /* d30 step 10 (d): track ids CDJMODS/index.json lists (sorted; with stems = on);
                                             the only fields changed after lib_put (stems_follow, under g_lib_mx) */
     int stems_read;
+    int stems_tries; long stems_at;      /* stems_follow: failed reads of index.json so far, not before this time again */
 };
 
 extern struct lib *g_lib[MAX_LIBS];

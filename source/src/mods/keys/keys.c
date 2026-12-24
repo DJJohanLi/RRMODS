@@ -111,8 +111,22 @@ static volatile int g_mode;
 static uint16_t g_text[3][24][5];              /* [notation][key] UTF-16, NUL-terminated */
 static volatile uint32_t g_trans, g_unknown;
 
-/* d36: classic names in any common spelling: note A-G (either case), '#' or 'b', then nothing /
- * "maj" / "major" (major) or "m" / "min" / "minor" (minor), case-insensitive, spaces ignored. */
+/* Some exports write the Unicode signs: U+266F sharp, U+266D flat. In our char texts each is one code
+ * below the printable range, so a text goes back to the player exactly as it came (AS EXPORTED). */
+#define CH_SHARP 1
+#define CH_FLAT  2
+static int ch_in(uint16_t w) { return w == 0x266f ? CH_SHARP : w == 0x266d ? CH_FLAT : w < 32 || w > 126 ? -1 : w; }
+static uint16_t ch_out(char c) { return c == CH_SHARP ? 0x266f : c == CH_FLAT ? 0x266d : (uint8_t)c; }
+static const char *vis(const char *s)              /* for the log: '#' and 'b'; GUI thread only, 4 texts per line */
+{
+    static char b[4][48]; static unsigned at; char *o = b[at++ & 3]; int i = 0;
+    for (; s[i] && i < 47; i++) o[i] = s[i] == CH_SHARP ? '#' : s[i] == CH_FLAT ? 'b' : s[i];
+    o[i] = 0;
+    return o;
+}
+/* d36: classic names in any common spelling: note A-G (either case), '#' or 'b' (or the Unicode signs, as
+ * our codes or in UTF-8), then nothing / "maj" / "major" (major) or "m" / "min" / "minor" (minor),
+ * case-insensitive, spaces ignored. */
 static int lc(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static int sfx(const char *p, const char *w) { while (*w) if (lc(*p++) != *w++) return 0; return *p == 0; }
 static int parse(const char *in)
@@ -134,6 +148,8 @@ static int parse(const char *in)
     if (c[0] < 'A' || c[0] > 'G') return -1;
     p = t + 1;
     if (*p == '#' || *p == 'b') c[i++] = *p++;
+    else if (*p == CH_SHARP || *p == CH_FLAT) c[i++] = *p++ == CH_SHARP ? '#' : 'b';
+    else if (!strncmp(p, "\xe2\x99\xaf", 3) || !strncmp(p, "\xe2\x99\xad", 3)) { c[i++] = (uint8_t)p[2] == 0xaf ? '#' : 'b'; p += 3; }
     int minor;
     if (!*p || sfx(p, "maj") || sfx(p, "major")) minor = 0;
     else if (sfx(p, "m") || sfx(p, "min") || sfx(p, "minor")) minor = 1;
@@ -157,12 +173,12 @@ static void tables(void)
 }
 #define KS_NAME 12
 static char g_last_orig[24][KS_NAME];          /* d36: the export's own text, last seen per key */
-/* UTF-16 at p (up to KS_NAME - 1 ASCII characters) -> t; length, or -1 */
+/* UTF-16 at p (up to KS_NAME - 1 characters, see ch_in) -> t; length, or -1 */
 static int u16_ascii(uint32_t p, char *t)
 {
     uint16_t w[KS_NAME]; int i;
     if (!p || safe_read(p, w, sizeof w)) return -1;
-    for (i = 0; i < KS_NAME && w[i]; i++) { if (w[i] < 32 || w[i] > 126) return -1; t[i] = (char)w[i]; }
+    for (i = 0; i < KS_NAME && w[i]; i++) { int c = ch_in(w[i]); if (c < 0) return -1; t[i] = (char)c; }
     if (i == 0 || i == KS_NAME) return -1;
     t[i] = 0;
     return i;
@@ -255,14 +271,14 @@ static int g_live;
 static volatile uint32_t g_rewrites, g_frames;
 static struct { int have, mode; char orig[KS_NAME], shown[KS_NAME]; } g_deck[2];
 
-/* a deck record's key text: kind 15, length 1..KS_NAME-1, printable ASCII in UTF-16 */
+/* a deck record's key text: kind 15, length 1..KS_NAME-1, printable ASCII or the Unicode sharp / flat in UTF-16 */
 static int rec_text(uint32_t rec, char *t)
 {
     uint8_t h[34]; uint16_t w[KS_NAME];
     if (safe_read(rec, h, sizeof h)) return -1;
     unsigned kind = h[8] | h[9] << 8, len = h[32] | h[33] << 8;
     if (kind != 15 || len == 0 || len >= KS_NAME || safe_read(rec + 34, w, len * 2)) return -1;
-    for (unsigned i = 0; i < len; i++) { if (w[i] < 32 || w[i] > 126) return -1; t[i] = (char)w[i]; }
+    for (unsigned i = 0; i < len; i++) { int c = ch_in(w[i]); if (c < 0) return -1; t[i] = (char)c; }
     t[len] = 0;
     return (int)len;
 }
@@ -271,7 +287,7 @@ static void rec_write(uint32_t rec, const char *s, unsigned old_len)
     uint16_t *w = (uint16_t *)(uintptr_t)(rec + 34);
     unsigned n = (unsigned)strlen(s), clear = (old_len > n ? old_len : n) + 1;
     for (unsigned i = 0; i < clear && i < 256; i++) w[i] = 0;
-    for (unsigned i = 0; i < n; i++) w[i] = (uint8_t)s[i];
+    for (unsigned i = 0; i < n; i++) w[i] = ch_out(s[i]);
     *(volatile uint16_t *)(uintptr_t)(rec + 32) = (uint16_t)n;
 }
 static const char *notation_text(int m, int k, char *buf)
@@ -311,7 +327,7 @@ static void deck_sync(int d)
     static long last_log; static int burst;
     long now = rrm_now_ms();
     if (now - last_log > 2000) burst = 0;
-    if (burst++ < 6) rrm_log("KEYS_DECK deck %d '%s' -> '%s' (%s, export '%s')", d + 1, cur, want, fresh ? "load" : "notation", g_deck[d].orig);
+    if (burst++ < 6) rrm_log("KEYS_DECK deck %d '%s' -> '%s' (%s, export '%s')", d + 1, vis(cur), vis(want), fresh ? "load" : "notation", vis(g_deck[d].orig));
     last_log = now;
     snprintf(g_deck[d].shown, KS_NAME, "%s", want); g_deck[d].mode = m;
 }
@@ -334,7 +350,7 @@ static int brw_line(uint32_t rec, char *t, unsigned *kind, unsigned *sub)
     *kind = h[8] | h[9] << 8; *sub = h[10] | h[11] << 8;
     unsigned len = h[32] | h[33] << 8;
     if (len == 0 || len >= KS_LINE || safe_read(rec + 34, w, len * 2)) return 0;
-    for (unsigned i = 0; i < len; i++) { if (w[i] < 32 || w[i] > 126) return 0; t[i] = (char)w[i]; }
+    for (unsigned i = 0; i < len; i++) { int c = ch_in(w[i]); if (c < 0) return 0; t[i] = (char)c; }
     t[len] = 0;
     return (int)len;
 }
@@ -373,15 +389,12 @@ static int key_bpm(const char *t, int *ko, int *klen, int *k)
     *ko = 0; *klen = (int)(sep - t);
     return 1;
 }
-static void brw_sync(void)
+static int g_brw_ok;                                       /* the list lines and the flag were readable once (they are .bss) */
+/* every list line that holds a key in another notation than m; write 0: only count them. Detail lines for
+ * the log while *shown >= 0. With write the caller holds the draw semaphore. */
+static int brw_pass(int m, int write, int *shown)
 {
-    int m = g_mode;
-    if (m == g_brw_mode) return;
-    uint32_t flag = 0;
-    if (safe_read(KEYS_BRW_FLAG, &flag, 4) || safe_read(KEYS_BRW_LINE + KEYS_BRW_SIDE * 2 - 4, &flag, 4)) { g_brw_mode = m; return; }
-    int sem = *(volatile int *)(uintptr_t)KEYS_SEM_VAR;
-    if (sem <= 0 || CALL(fn_sem, KEYS_POL_SEM)(sem) != 0) return;          /* busy: next look */
-    int logit = g_brw_logged < 3, n = 0, shown = 0;
+    int n = 0;
     for (int sd = 0; sd < 2; sd++)
         for (int row = 0; row < KEYS_BRW_ROWS; row++) {
             uint32_t rec = KEYS_BRW_LINE + (uint32_t)sd * KEYS_BRW_SIDE + (uint32_t)row * KEYS_REC_N;
@@ -400,19 +413,77 @@ static void brw_sync(void)
                 snprintf(wb, sizeof wb, "%.*s%s%s", ko, t, nk, t + ko + klen);   /* d39c: the key in front or at the end */
                 want = wb;
             }
-            if (logit && shown++ < 18) rrm_log("KEYS_BRW side %d row %d kind %u second %u '%s'%s%s%s", sd, row, kind, sub, t,
-                                               want && strcmp(want, t) ? " -> '" : "", want && strcmp(want, t) ? want : "", want && strcmp(want, t) ? "'" : "");
-            if (want && strcmp(want, t)) {                 /* d39 review: the browse task writes these lines without this lock: */
-                char t2[KS_LINE]; unsigned k2 = 0, s2 = 0;  /* read again right before the write (a tiny window stays) */
-                if (brw_line(rec, t2, &k2, &s2) == len && k2 == kind && !strcmp(t2, t)) { rec_write(rec, want, (unsigned)len); n++; }
-            }
+            if (want && !strcmp(want, t)) want = NULL;
+            if (*shown >= 0 && (*shown)++ < 18) rrm_log("KEYS_BRW side %d row %d kind %u second %u '%s'%s%s%s", sd, row, kind, sub, vis(t),
+                                                        want ? " -> '" : "", want ? vis(want) : "", want ? "'" : "");
+            if (!want) continue;
+            if (!write) { n++; continue; }
+            char t2[KS_LINE]; unsigned k2 = 0, s2 = 0;     /* d39 review: the browse task writes these lines without this lock: */
+            if (brw_line(rec, t2, &k2, &s2) == len && k2 == kind && !strcmp(t2, t)) { rec_write(rec, want, (unsigned)len); n++; }   /* read again right before the write (a tiny window stays) */
         }
+    return n;
+}
+static int brw_rewrite(int m, int *shown)                  /* lines rewritten, or -1: the semaphore is busy */
+{
+    int sem = *(volatile int *)(uintptr_t)KEYS_SEM_VAR;
+    if (sem <= 0 || CALL(fn_sem, KEYS_POL_SEM)(sem) != 0) return -1;
+    int n = brw_pass(m, 1, shown);
     if (n) { *(volatile uint32_t *)(uintptr_t)KEYS_BRW_FLAG = 1; g_brw_flags++; }
     CALL(fn_sem, KEYS_SIG_SEM)(sem);
     g_brw_rows += (uint32_t)n;
-    if (shown) g_brw_logged++;                             /* the 3 detailed logs: changes with list text on show */
+    return n;
+}
+static void brw_sync(void)
+{
+    int m = g_mode;
+    if (m == g_brw_mode) return;
+    uint32_t flag = 0;
+    if (safe_read(KEYS_BRW_FLAG, &flag, 4) || safe_read(KEYS_BRW_LINE + KEYS_BRW_SIDE * 2 - 4, &flag, 4)) { g_brw_mode = m; return; }
+    int shown = g_brw_logged < 3 ? 0 : -1, n = brw_rewrite(m, &shown);
+    if (n < 0) return;                                     /* busy: next look */
+    if (shown > 0) g_brw_logged++;                         /* the 3 detailed logs: changes with list text on show */
     { rrm_log("KEYS_BRW notation %s: %d list line(s) rewritten%s", m >= K_ASIS ? KNAME_(m) : "?", n, n ? ", browse flag set (redraw)" : ""); }
     g_brw_mode = m;
+}
+/* Issue #1: the notation was chosen first (RRMODS.txt, or the menu before the stick went in), and rows that
+ * stock fills later from a place our DsqlKey_GetName hook does not see stayed classic: brw_sync only runs once
+ * per choice. So while a notation is on, the list lines get a checksum every 8th frame (plain reads, no system
+ * call). When they changed and then stayed the same for two looks, rows that still hold a key in another
+ * notation are rewritten as above. Not in AS EXPORTED: there stock's text is right. Should stock put the same
+ * text back after our rewrite, that happens at most 3 times in 5 s (no flicker, no load). */
+static uint32_t brw_sum(void)
+{
+    uint32_t s = 2166136261u;
+    for (int sd = 0; sd < 2; sd++)
+        for (int row = 0; row < KEYS_BRW_ROWS; row++) {
+            const uint16_t *r = (const uint16_t *)(uintptr_t)(KEYS_BRW_LINE + (uint32_t)sd * KEYS_BRW_SIDE + (uint32_t)row * KEYS_REC_N);
+            unsigned len = r[16];
+            s = (s ^ r[4]) * 16777619u; s = (s ^ len) * 16777619u;
+            for (unsigned i = 0; i < len && i < KS_LINE; i++) s = (s ^ r[17 + i]) * 16777619u;
+        }
+    return s;
+}
+static void brw_late(void)
+{
+    static uint32_t seen, done, raw; static int again, still; static long at; static unsigned lists;
+    int m = g_mode, none = -1;
+    uint32_t w;
+    if (m < K_CAMELOT || m != g_brw_mode) return;
+    if (!g_brw_ok) g_brw_ok = safe_read(KEYS_BRW_FLAG, &w, 4) || safe_read(KEYS_BRW_LINE, &w, 4) || safe_read(KEYS_BRW_LINE + KEYS_BRW_SIDE * 2 - 4, &w, 4) ? -1 : 1;
+    if (g_brw_ok < 0) return;
+    uint32_t s = brw_sum();
+    if (s != seen) { seen = s; still = 0; return; }        /* still being filled */
+    if (++still < 2) return;                               /* the same for two looks (16 frames): the browse task, which writes
+                                                              these rows without the semaphore, has most likely finished */
+    if (s == done) return;
+    long now = rrm_now_ms();
+    if (s != raw || now - at > 5000) again = 0;
+    if (again >= 3) return;
+    if (!brw_pass(m, 0, &none)) { done = s; return; }
+    int n = brw_rewrite(m, &none);
+    if (n < 0) return;                                     /* busy: next look */
+    again++; raw = s; at = now; seen = done = brw_sum(); still = 0;
+    if (lists++ < 5 || lists % 50 == 0) rrm_log("KEYS_BRW a list filled after %s was chosen: %d line(s) rewritten, browse flag set (list %u)", KNAME_(m), n, lists);
 }
 /* GUI thread, once per frame, before the screen update */
 static uint32_t h_frame(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
@@ -420,8 +491,9 @@ static uint32_t h_frame(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
     uint32_t r = CALL(fn_mq, KEYS_FRAME_FN)(a, b, c, d);
     ++g_frames;
     /* decks every 4th frame (d36-d39; d39b looked every frame and a new load flickered more
-     * on the unit); the browser list once per notation change (it returns at once otherwise) */
-    if (g_mode >= K_ASIS) { if (!(g_frames & 3)) { deck_sync(0); deck_sync(1); } brw_sync(); }
+     * on the unit); the browser list once per notation change (it returns at once otherwise), and every
+     * 8th frame a look at rows that came in later */
+    if (g_mode >= K_ASIS) { if (!(g_frames & 3)) { deck_sync(0); deck_sync(1); } brw_sync(); if (!(g_frames & 7)) brw_late(); }
     return r;
 }
 static int live_init(void)

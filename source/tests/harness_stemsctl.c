@@ -143,7 +143,7 @@ static int run_stemsctl(void)
     sb_build();
     map_page(0x47000);                                         /* d36: playBeatJump's two stock words for the jump module */
     { uint32_t w[2] = { 0xe92d41f0, 0xe1a05001 }; memcpy((void *)0x476fc, w, sizeof w); }
-    SETCFG("rrfx = on\nstems = on\nstems_media = " SB_ROOT "\nbrowse = off\njump = on\n");   /* d36: jump on too (its page LEDs chain on the stems hook) */
+    SETCFG("rrfx = on\nstems = on\nstems_media = " SB_ROOT "\nbrowse = off\njump = on\njump_remember = off\n");   /* d36: jump on too (its page LEDs chain on the stems hook) */
     if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
     usleep(500000);
     MCHECK(CTLQ("STEMS on \\(d30 step [0-9]+\\).*controls: hold BEAT LOOP 500 ms") && W32(0x470f00) != 0x26e618 && W32(0x4771d4) != 0x2ef118,
@@ -240,6 +240,10 @@ static int run_stemsctl(void)
     c = g_onkey_calls; SKEY(0x4112, 1, 0); SKEY(0x4112, 1, 2);
     MCHECK(CTLQ("\\(HOT CUE pressed; passed to the player\\)") && g_onkey_calls == c + 2,
            "C23b HOT CUE in stems mode while the deck is in slip loop mode: another mode, so the player gets it as before");
+    {   int on0 = CTLN("stems mode on"); g_msg_sleep_ms = 900; SC_MODE(0) = 0;      /* the message thread is busy when the 500 ms are over */
+        SKEY(0x4113, 1, 0); usleep(800000); SKEY(0x4113, 1, 2); SKEY(0x4113, 1, 0); SKEY(0x4113, 1, 2); usleep(1200000); g_msg_sleep_ms = 0;
+        MCHECK(CTLQ("STEMS_CTL deck 1 long press came too late \\(a newer press") && CTLN("stems mode on") == on0,
+               "C23c BEAT LOOP pressed again before a busy message thread runs the long press: that one is void, the new press is the player's"); }
     SC_MODE(0) = 0; SKEY(0x4113, 1, 0); usleep(700000); SKEY(0x4113, 1, 2);       /* stems mode on again for C24 */
     SCLOAD(0, 981, "/usb1/sda1/Contents/x/T1_wav44.wav");
     usleep(300000);

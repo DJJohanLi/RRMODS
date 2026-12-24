@@ -1,12 +1,12 @@
-# RRMODS source code (v1.1.0)
+# RRMODS source code (v1.1.1 candidate)
 
 RRMODS adds features to the Pioneer **XDJ-RR (firmware 1.08)**: Beat FX and Color FX, the
 on-screen MODS menu, the 3-band waveform, FLAC playback, stems and more. It runs from a USB
 stick and lives in RAM only. Nothing is flashed, and the unit is back to stock after a power
 cycle.
 
-This folder holds the source code of the released `RRMODS-v1.1.0.zip`. To use RRMODS you don't
-need it: download the release zip and follow the main [README](../README.md).
+This branch contains proposed stability fixes for v1.1.1. The current published release is
+`RRMODS-v1.1.0.zip`; see the main [README](../README.md). The `v1.1.1` build is pending hardware testing.
 
 > Not affiliated with or endorsed by Pioneer DJ or AlphaTheta.
 
@@ -33,6 +33,23 @@ the running player process (`rbp`) with ptrace. Each module checks that every ad
 instruction it touches holds the expected stock value (`src/abi/rr108.h`), and only then
 patches it, in RAM. A module that finds anything unexpected refuses and leaves the unit
 stock; the other modules carry on. `RRMODS.txt` on the stick switches modules on and off.
+
+## Host tests
+
+From `source/`, `sh tools/test_host.sh` compiles the DSP, the USB log handling and the changed modules
+against small stand-ins for the player, with no XDJ-RR, firmware, key or ARM tools needed. It uses
+AddressSanitizer and UBSan where they run (Linux), and UBSan under Guard Malloc on macOS. On Linux it also
+runs ThreadSanitizer over FLAC, the waveform, stems controls and the random key-sequence test, and fails on a data race.
+
+`HOST_TESTS="flac wave"` limits the module tests; `HOST_KEEP=/some/folder` keeps the sanitizer output.
+The ARM/QEMU bench below covers the firmware-facing controls and integration. Beat Jump's phase
+and replay tests drive the production sampler logic with a simulated clock in a separate test
+library. Noise and slow position reads are still modelled. To exercise the actual worker thread
+and wall clock for investigation, run the following from `build/test` (host scheduling can affect these measurements):
+
+```sh
+JF_REALTIME=1 qemu-arm-static -L /usr/arm-linux-gnueabi ./harness jump
+```
 
 ## Building
 

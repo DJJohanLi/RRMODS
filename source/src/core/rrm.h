@@ -33,8 +33,8 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#define RRM_VERSION  "1.1.0"
-#define RRM_BUILD    "v1.1.0"                    /* library rrmods_v1.1.0.so   */
+#define RRM_VERSION  "1.1.1"
+#define RRM_BUILD    "v1.1.1"                    /* library rrmods_v1.1.1.so   */
 #define RRM_DIR      "/dev/shm/rrmods"           /* RAM dir made by autoexec   */
 #define RRM_LOG      RRM_DIR "/rrmods.log"
 #define RRM_CONFIG   RRM_DIR "/config"           /* sanitised RRMODS.txt       */
@@ -65,7 +65,9 @@ int   rrm_cfg(const char *key, char *out, size_t n);
 int   rrm_cfg_on(const char *key, int def);      /* on/yes/1 vs off/no/0       */
 
 /* Stock-checked vtable patching. All entries are checked first; if any slot
- * does not hold its expected stock value, nothing is patched (returns -1). */
+ * does not hold its expected stock value, nothing is patched (returns -1). If a
+ * slot cannot be written, the ones before it are put back (-1); -2 only when one
+ * of those could not be put back either. Anything but 0: the module refuses. */
 typedef struct { uint32_t slot, expect; void *fn; const char *what; } rrm_patch;
 int   rrm_patch_all(const rrm_patch *p, int n);
 

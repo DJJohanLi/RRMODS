@@ -52,8 +52,10 @@ out="$usb/RRMODS_LOG"
 # music stick): when the library is already loaded (a re-insert), nothing is written to the stick
 # while the player mounts it. The lines go to RAM, and one copy with one sync runs DEFER_S seconds
 # later in the background (the stick pulled by then: skipped; rrmods_log.txt is cumulative, the
-# next insert carries it). The first insert (the injection) writes and syncs every line as before,
-# so its log survives anything.
+# next insert carries it). The first insert (the injection) writes to the stick at once, and syncs at
+# the points that matter after a crash (keep): at the start, right before the injector touches the
+# player, right after it, when the player is seen alive, and at the end. Before, every line had its
+# own sync (about 60 with the default settings, each waiting for the stick while rbp reads it too).
 DEFER_S=8
 DEFER=0
 grep -qF "rrmods_$BUILD.so" "/proc/$(pidof rbp 2>/dev/null | cut -d' ' -f1)/maps" 2>/dev/null && DEFER=1
@@ -85,7 +87,8 @@ else
     LOG="$RAM/attempt-$$.txt"; : > "$LOG"; dir="$RAM/nolog"
 fi
 
-log() { echo "$*" >> "$LOG"; [ "$DEFER" = 1 ] || sync; }
+log() { echo "$*" >> "$LOG"; }
+keep() { [ "$DEFER" = 1 ] || sync; }         # everything logged so far survives a hang or a power cut
 # d35: a screenshot or stem dump in RAM is copied once, then removed from RAM (only after the copy
 # worked), so later attempt folders don't repeat it.
 copy_out() { [ -e "$UILOG" ] && cp "$UILOG" "$dir/rrmods_log.txt" 2>/dev/null; for s in "$RAM"/shot-*.raw "$RAM"/stem-*.s16le; do [ -e "$s" ] && cp "$s" "$dir/" 2>/dev/null && rm -f "$s"; done; }
@@ -171,7 +174,7 @@ log "RBP_PID=$old"
 for f in /dev/shm/rrfx-v*-applied /dev/shm/rrmods-*-applied; do
     [ -e "$f" ] && [ "$f" != "$MARK" ] && finish "OTHER_BUILD_ACTIVE_THIS_BOOT_REBOOT_FIRST"
 done
-if grep -E 'rrfx_ui[0-9]*\.so|rrmods_[a-z0-9]+\.so' "/proc/$old/maps" 2>/dev/null | grep -qvF "$LIBNAME"; then
+if grep -E 'rrfx_ui[0-9]*\.so|rrmods_[A-Za-z0-9._-]+\.so' "/proc/$old/maps" 2>/dev/null | grep -qvF "$LIBNAME"; then
     finish "OTHER_BUILD_LOADED_THIS_BOOT_REBOOT_FIRST"
 fi
 
@@ -195,16 +198,19 @@ else
     log "STAGED=OK"
 
     touch "$MARK"
+    log "INJECTING=$LIBNAME"                  # the last line on the stick if the player dies in here
+    keep
     inj_out=$("$INJECTOR" "$old" "$UILIB" 2>&1)
     inj_rc=$?
     echo "$inj_out" >> "$LOG"
     log "INJECTOR_RC=$inj_rc"
-    sync
+    keep
     still=$(pidof rbp 2>/dev/null)
     log "RBP_PID_AFTER=$still"
     [ "$still" = "$old" ] || finish RBP_PID_CHANGED_CHECK_LOG
     log "RBP_STATE_AFTER=$(awk '{print $3}' "/proc/$old/stat" 2>/dev/null)"
     [ "$inj_rc" -eq 0 ] || finish INJECT_FAILED_CHECK_LOG
+    keep
     sleep 1
     grep -q 'CORE_READY' "$UILOG" 2>/dev/null && log "CORE=READY" || log "CORE=NOT_CONFIRMED_SEE_rrmods_log"
     grep -o 'MODULE .*' "$UILOG" 2>/dev/null | while read -r m; do log "$m"; done

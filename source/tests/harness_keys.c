@@ -167,6 +167,25 @@ static int keys_deck_mode(const char *mode)
       int f1 = 0; while (f1 < 4 && !kd_is(KD_GUI(0), "1A")) { kd_frames(1); f1++; }
       MCHECK(kd_is(KD_GUI(0), "1A") && kd_is(KD_LINE(0), "1A") && kd_upd[0] == u0 + 1 && f1 >= 1 && f1 <= 4,
              "D15 a new load (Abm) shows 1A within 4 frames, one rewrite (d39c: every 4th frame again, as d36-d39; d39b every frame flickered more)"); }
+    /* issue #1: the notation is on first, the rows are filled later (CAMELOT from here on); Unicode sharp / flat */
+    for (int sd = 0; sd < 2; sd++) for (int r = 0; r < 9; r++) kd_rec(KB_LINE(sd, r), 15, "");
+    kd_frames(32); W32(0x1e2e980) = 0; p0 = kd_pol_n; s0 = kd_sig_n;
+    kd_rec(KB_LINE(0, 0), 15, "F#m"); kd_rec(KB_LINE(0, 1), 4, "Am - Intro Mix"); kd_rec(KB_LINE(0, 2), 7, "Em - 128.0 bpm"); kd_rec(KB_LINE(1, 8), 13, "140.0 bpm - Ebm");
+    *(uint16_t *)(uintptr_t)(KB_LINE(1, 8) + 34 + 2 * 13) = 0x266d;                             /* the flat as U+266D */
+    kd_frames(32);
+    MCHECK(kd_is(KB_LINE(0, 0), "11A") && kd_is(KB_LINE(0, 2), "9A - 128.0 bpm") && kd_is(KB_LINE(1, 8), "140.0 bpm - 2A") && kd_is(KB_LINE(0, 1), "Am - Intro Mix") &&
+           W32(0x1e2e980) == 1 && kd_pol_n == p0 + 1 && kd_sig_n == s0 + 1 && !kd_held, "B8 rows filled after CAMELOT was chosen (issue #1) follow within 32 frames, redraw asked once, a title left alone");
+    W32(0x1e2e980) = 0; kd_frames(200);
+    MCHECK(W32(0x1e2e980) == 0 && kd_pol_n == p0 + 1, "B9 a list at rest: no more writes, redraws or semaphore calls");
+    { static const struct { char t[4]; int at; uint16_t w; const char *want; } U[] = { {"F#m",1,0x266f,"11A"}, {"Ebm",1,0x266d,"2A"}, {"Bb",1,0x266d,"6B"}, {"C#",1,0x266f,"3B"}, {"Am",1,0x266d,NULL} };
+      typedef int (*df)(int, uint32_t *); int good = 1;
+      for (unsigned i = 0; i < 5; i++) { k_set(U[i].t); k_dbobj[U[i].at] = U[i].w; uint32_t o = 0; ((df)(uintptr_t)0x11c6cc)(90 + (int)i, &o);
+          if (i < 4) good &= u16eq(o, U[i].want); else good &= u16eq(o, "4B"); }
+      MCHECK(good, "D16 the Unicode sharp / flat (U+266F, U+266D) from the export: F, E, B, C with a sign are 11A, 2A, 6B, 3B; A flat is 4B"); }
+    { kd_rec(KD_GUI(0), 15, "F#m"); kd_rec(KD_LINE(0), 15, "F#m"); *(uint16_t *)(uintptr_t)(KD_GUI(0) + 36) = 0x266f; *(uint16_t *)(uintptr_t)(KD_LINE(0) + 36) = 0x266f;
+      kd_frames(8); int a = kd_is(KD_GUI(0), "11A"); mk_choose(6, -1); kd_frames(8);
+      MCHECK(a && *(uint16_t *)(uintptr_t)(KD_GUI(0) + 34) == 'F' && *(uint16_t *)(uintptr_t)(KD_GUI(0) + 36) == 0x266f && *(uint16_t *)(uintptr_t)(KD_LINE(0) + 36) == 0x266f,
+             "D17 a deck with the Unicode sharp: 11A in CAMELOT, its own text again in AS EXPORTED"); }
     MCHECK(KLOG("CORE_READY"), "M4 core ready");
     system("grep KEYS /dev/shm/rrmods/rrmods.log | cut -c1-200");
     printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);

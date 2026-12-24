@@ -13,8 +13,8 @@ set -e
 [ $# -eq 2 ] || { echo "usage: tools/make_release_zip.sh README OUTDIR"; exit 2; }
 README=$(realpath "$1"); OUT=$(realpath -m "$2")          # before the cd: relative paths stay the caller's
 cd "$(dirname "$0")/.."
-VER=$(sed -n 's/^#define RRM_VERSION  *"\(.*\)"/\1/p' src/core/rrm.h)
-BUILD=$(sed -n 's/^#define RRM_BUILD  *"\(.*\)".*/\1/p' src/core/rrm.h)
+VER=$(sed -n 's/^#define RRM_VERSION  *"\([^"]*\)"/\1/p' src/core/rrm.h)
+BUILD=$(sed -n 's/^#define RRM_BUILD  *"\([^"]*\)".*/\1/p' src/core/rrm.h)
 [ "$BUILD" = "v$VER" ] || { echo "make_release_zip: RRM_BUILD $BUILD is not v$VER: not a release build"; exit 1; }
 [ -z "$(git status --porcelain -- src tests build.sh third_party config tools LICENSE THIRD_PARTY_NOTICES.md)" ] || { echo "make_release_zip: uncommitted changes: commit first"; exit 1; }
 [ -f build/autoexec.bin ] && [ -f "build/rrmods_$BUILD.so" ] || { echo "make_release_zip: no build/autoexec.bin for $BUILD: run build.sh"; exit 1; }

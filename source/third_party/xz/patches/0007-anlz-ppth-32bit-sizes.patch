@@ -1,0 +1,27 @@
+From: RRMODS contributors
+Subject: [PATCH] layered_wave_source: PPTH sizes that wrap in 32 bits
+
+xz_anlz_track_path() checks at+16<=n and at+head+len>n. On a 32-bit unit
+size_t is 32 bits, so a damaged ANLZ0000.DAT with a header length or a path
+length near 4 GB makes these sums wrap past zero and pass: the parser then
+reads before or after the file's buffer in the player's process. Compare
+with what is left of the file instead. Valid files parse exactly as before.
+
+--- a/ui/layered_wave_source.c
++++ b/ui/layered_wave_source.c
+@@ -64,12 +64,13 @@
+ int xz_anlz_track_path(const uint8_t *file,size_t n,char *out,size_t cap){
+  if(!file||n<12||memcmp(file,"PMAI",4)||!out||cap<2)return -1;
+  uint32_t header=be32(file+4);
+- for(size_t at=header;at+16<=n;){
++ /* Sizes are compared as what is left of the file: sums of 32-bit fields wrap where size_t has 32 bits. */
++ for(size_t at=header;n>=16&&at<=n-16;){
+   uint32_t head=be32(file+at+4),total=be32(file+at+8);
+   if(head<12||total<head)return -1;
+   if(!memcmp(file+at,"PPTH",4)){
+    uint32_t len=be32(file+at+12);
+-   if(head<16||len%2||len>total-head||at+head+len>n)return -1;
++   if(head<16||len%2||len>total-head||head>n-at||len>n-at-head)return -1;
+    const uint8_t *p=file+at+head;size_t o=0;
+    for(uint32_t i=0;i+1<len;i+=2){
+     uint32_t c=(uint32_t)p[i]<<8|p[i+1];

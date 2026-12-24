@@ -1,4 +1,4 @@
-# RRMODS v1.1.0 settings for the Pioneer XDJ-RR (firmware 1.08).
+# RRMODS v1.1.1 settings for the Pioneer XDJ-RR (firmware 1.08).
 # Keep this file in the root of the stick, next to autoexec.bin.
 # Without it, autoexec.bin does nothing. One "name = value" per line;
 # everything after # is ignored. Full list: README.md.
@@ -31,11 +31,13 @@ colorfx_bank3 = space dubecho, crush pitch, sweep noise, jet filter
 colorfx_bank4 = tremolo dubecho, zip pitch, classicsweep noise, vowel filter
 
 # PARAMETER: with the AUX gain switch OFF, the AUX knob changes each Color FX.
-# Centre = stock sound. LINE / PORTABLE = aux works as stock. on / off
+# Centre = stock sound. LINE / PORTABLE = aux works as stock. The knob does
+# nothing until you have turned it to its centre once. on / off
 parameter = on
 
 # FX EQ: with the MIC switch OFF, the mic EQ HI / LOW knobs EQ only the effects
-# (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. on / off
+# (-26 dB left, 0 centre, +6 dB right). MIC ON = the knobs are the mic's. Each
+# knob does nothing until you have turned it to its centre once. on / off
 fxeq = on
 
 # --- Decks -----------------------------------------------------------------
@@ -55,6 +57,9 @@ playhead = left
 # Beat jump pages 3 and 4: press BEAT JUMP again on page 2 for -16 / +16 / -32 / +32,
 # once more for -64 / +64 / -128 / +128, once more for page 1. on / off
 jump = on
+# Back to page 3 or 4 after another pad mode (HOT CUE, BEAT LOOP, SLIP LOOP), as the player
+# does for pages 1 and 2. on / off (off: another pad mode leaves pages 3 and 4, as in v1.1.0)
+jump_remember = on
 
 # Stems (OverCue stems banks on the stick, CDJMODS/index.json): hold BEAT LOOP
 # 0.5 s, pads 1-3 mute vocal / harmonics / drums, pad 4 = full mix. on / off

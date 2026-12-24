@@ -169,6 +169,7 @@ static int h_type(void *mi, int sw)
            sw, r, I32(mi, OFF_CODE), g_override);
     g_override = 0;                          /* physical switch wins again */
     if (g_mode) { g_mode = 0; logmsg("SELECT_MODE_CANCELLED physical switch"); }
+    g_down[0] = g_down[1] = 0; g_chord_ms = 0;   /* also a hold of both arrows that has begun: its release is no gesture */
     return r;
 }
 
@@ -460,10 +461,10 @@ static int rrfx_init(void)
     logmsg("MasterInnards=%p code60=%d fxon=%d", mi, mi ? I32(mi, OFF_CODE) : -1, mi ? U8(mi, OFF_FXON) : -1);
     if (!mi) { logmsg("INSTALL_REFUSED MI_NOT_FOUND -- no hooks installed"); return -1; }
     rrfx_patches[3] = rrm_key_patch();
-    rrm_key_subscribe(rrfx_key);
     int rc = rrm_patch_all(rrfx_patches, (int)(sizeof rrfx_patches / sizeof *rrfx_patches));
-    if (rc == -1) { logmsg("INSTALL_REFUSED vtable contents unexpected -- no hooks installed"); return -1; }
-    logmsg(rc ? "INSTALL_PARTIAL" : "INSTALL_OK");
+    if (rc != 0) { logmsg("INSTALL_REFUSED %s", rc == -1 ? "vtable contents unexpected -- no hooks installed" : "some hooks stay, they only call stock"); return -1; }
+    rrm_key_subscribe(rrfx_key);                  /* only now: another module may install the key hook after a refusal here */
+    logmsg("INSTALL_OK");
     pthread_t th;
     pthread_attr_t at;
     pthread_attr_init(&at);

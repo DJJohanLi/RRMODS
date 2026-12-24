@@ -517,10 +517,18 @@ typedef struct { uint32_t vt; int fd; int64_t len; } fstream;
 static int64_t fs_len(fstream *s) { return s->len; }
 static int fs_read(fstream *s, void *b, int n) { int r = (int)read(s->fd, b, n); return r < 0 ? 0 : r; }
 static int fs_set(fstream *s, int64_t p) { return lseek(s->fd, (off_t)p, SEEK_SET) == (off_t)p; }
-static uint32_t fs_vt[32];
-static volatile int g_wav_d1, g_wav_d0;
-static void s_wav_d1(void *o) { (void)o; g_wav_d1++; }
-static void s_wav_d0(void *o) { (void)o; g_wav_d0++; }
+static uint32_t *fs_vt = (uint32_t *)(uintptr_t)0x3a7778;
+static volatile int g_wav_d1, g_wav_d0, g_fs_d0;
+static void fs_delete(fstream *s) { close(s->fd); free(s); __atomic_add_fetch(&g_fs_d0, 1, __ATOMIC_SEQ_CST); }
+static void s_wav_stream_delete(void *o)
+{
+    fstream **slot = (fstream **)((char *)o + 4);
+    fstream *s = *slot;
+    *slot = NULL;
+    if (s) fs_delete(s);
+}
+static void s_wav_d1(void *o) { s_wav_stream_delete(o); g_wav_d1++; }
+static void s_wav_d0(void *o) { s_wav_stream_delete(o); g_wav_d0++; }
 /* AbstractFileReader::fileOpen stand-in: open the stream at +4, call analyze (vtable entry 2) */
 static int s_fileopen(void *rd, const void *track)
 {
@@ -530,6 +538,7 @@ static int s_fileopen(void *rd, const void *track)
     *(uint32_t *)((char *)rd + 4) = (uint32_t)(uintptr_t)s;
     typedef int (*an)(void *, const void *);
     int ok = ((an)(uintptr_t)(*(uint32_t **)rd)[2])(rd, (const char *)track + 816);
+    if (!ok) s_wav_stream_delete(rd);
     return ok ? 0 : -1;
 }
 static int s_wav_analyze(void *rd, const void *v) { (void)rd; (void)v; return 1; }
@@ -711,6 +720,8 @@ static void fxtime_engine(void)
 #include "harness_jump.c"                                      /* d35: beat jump page 3 */
 #include "harness_keys.c"                                      /* d36: decks and the KEY category follow the notation */
 #include "harness_pmwatch.c"                                    /* d42: read-only standby diagnostic */
+#include "harness_pickup.c"
+#include "harness_fixes.c"                                      /* the stability fixes after v1.1.0 */
 #include "harness_mixer.c"                                      /* d40: channel EQ, Beat FX on MIC / AUX, mic peaks */
 #include "harness_brwstems.c"                                  /* d30 step 10 (d): the stems mark in the MODS browser */                                  /* d30 step 10 (stemsbank: the mix checks) */
 
@@ -782,6 +793,7 @@ int main(int argc, char **argv)
         fails = 0;                                       /* the global: the included checks (harness_stems*.c) count too */
         if (!strncmp(mode, "screen", 6)) return screen_mode(mode);       /* d31 (harness_screen.c) */
         if (!strncmp(mode, "pmwatch", 7)) return pmwatch_mode(mode);      /* d42 (harness_pmwatch.c) */
+        if (!strcmp(mode, "stems_led_refused")) return fix_mode(mode);    /* (harness_fixes.c) */
         if (!strcmp(mode, "prof")) return prof_mode();                    /* d34 (harness_prof.c) */
         if (!strncmp(mode, "jump", 4)) return jump_mode(mode);           /* d35 (harness_jump.c) */
         if (!strcmp(mode, "keys_deck") || !strcmp(mode, "keys_live_off")) return keys_deck_mode(mode);   /* d36 (harness_keys.c) */
@@ -942,9 +954,13 @@ int main(int argc, char **argv)
             usleep(700000);
             float a08 = (0.3f - 0.02f) / 0.48f, s08 = 0.5f + 0.5f * a08;
             MCHECK(W32(0x4777f8 + 84) != 0x2be414 && W32(0x4777f8 + 88) != 0x2bdf7c &&
-                   LOGHAS("PARAM_READY att=0 knob=0.800 -> PARAMETER ACTIVE"), "P1 both aux slots hooked; start state from the engine (OFF: active)");
-            MCHECK(g_sp_calls == 2 && g_sp_mask == 3 && fabsf(g_sp_v[0] - s08) < 1e-6f && g_sp_v[1] == g_sp_v[0] &&
-                   LOGHAS("PARAM_START sent 0.792"), "P1b start: stock PARAMETER sent once to decks 1 and 2 (0.5 + 0.5 x amount), on the message thread");
+                   LOGHAS("PARAM_READY att=0 knob=0.800 -> PARAMETER neutral (turn"),
+                   "P1 both aux slots hooked; start value 0.8 not used");
+            PLV(0.8f); PLV(0.7f);
+            MCHECK(g_sp_calls == 0, "P1b not been in the centre: nothing sent, Color FX as stock (issue #2)");
+            PLV(0.5f); PLV(0.8f);
+            MCHECK(g_sp_calls == 2 && g_sp_mask == 3 && fabsf(g_sp_v[0] - s08) < 1e-6f && g_sp_v[1] == g_sp_v[0],
+                   "P1e been in the centre: stock PARAMETER sent to decks 1 and 2 (0.5 + 0.5 x amount)");
             PSW(1);                                                     /* LINE */
             MCHECK(g_sp_calls == 4 && g_sp_v[0] == 0.5f && g_sp_v[1] == 0.5f, "P1c switch LINE: stock PARAMETER back to exactly 0.5");
             /* our Crush in the PITCH slot of channel 0: run it directly */
@@ -964,7 +980,9 @@ int main(int argc, char **argv)
               MCHECK(g_sp_calls == sc, "P1d knob moved while LINE: nothing sent to the engine"); }
             PSW(0);                                                     /* OFF */
             MCHECK(g_aux_sw_calls == c0 + 1 && g_aux_last_sw == 0, "P2 switch OFF: stock handler ran with the same value");
-            MCHECK(fabsf(g_sp_v[0] - s08) < 1e-6f && fabsf(g_sp_v[1] - s08) < 1e-6f, "P2b switch OFF: stock PARAMETER follows the knob");
+            MCHECK(g_sp_v[0] == 0.5f && g_sp_v[1] == 0.5f, "P2b switch OFF, knob turned during LINE: neutral");
+            PLV(0.5f); PLV(0.8f);
+            MCHECK(fabsf(g_sp_v[0] - s08) < 1e-6f && fabsf(g_sp_v[1] - s08) < 1e-6f, "P2c from the centre on it follows the knob");
             PRUN(h_x);
             MCHECK(h_x != h_neutral, "P3 switch OFF, knob 0.8: Crush sounds different (PARAMETER active)");
             int l0 = g_aux_lvl_calls;
@@ -982,7 +1000,7 @@ int main(int argc, char **argv)
             PSW(2); PRUN(h_x);                                          /* PORTABLE */
             MCHECK(h_x == h_neutral, "P7 switch PORTABLE: neutral again, knob ignored");
             PSW(1); PSW(0); PRUN(h_x);
-            MCHECK(h_x == h_full, "P8 back to OFF: PARAMETER as the knob stands");
+            MCHECK(h_x == h_full, "P8 back to OFF, knob not touched: as before");
             for (int i = 0; i < 200; i++) { PLV(0.2f + 0.003f * i); usleep(3000); }
             usleep(700000);
             MCHECK(system("test $(grep -c PARAM_KNOB /dev/shm/rrmods/rrmods.log) -le 3") == 0 &&
@@ -1028,14 +1046,16 @@ int main(int argc, char **argv)
             RUN(80, lo, hi);
             MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F2 engine unknown (bench): flat -- effect output untouched");
             typedef int (*mf2)(void *, uint32_t);
-            float f0 = 0.f, f1 = 1.f, fh = 0.5f; uint32_t b0, b1, bh; memcpy(&b0, &f0, 4); memcpy(&b1, &f1, 4); memcpy(&bh, &fh, 4);
             ((uint8_t *)mi)[68] = 1;                                                  /* Beat FX ON */
             ((mf2)(uintptr_t)W32(0x47795c))(0, 0);                                   /* mic switch OFF */
-            ((mf2)(uintptr_t)W32(0x477968))(0, b0);                                  /* EQ LOW fully left */
+            knob_mic_low(0.f); knob_mic_high(0.f);
+            RUN(200, lo, hi);
+            MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F13 knobs left, not been in the centre: effect untouched (issue #2)");
+            knob_mic_low(0.5f); knob_mic_low(0.f);
             RUN(200, lo, hi);
             printf("     low %.4f (%.1f dB) high %.4f (%.1f dB)\n", lo, 20*log10(lo/0.5), hi, 20*log10(hi/0.5));
             MCHECK(20*log10(lo/0.5) < -20 && fabs(20*log10(hi/0.5)) < 1.0, "F3 mic OFF + EQ LOW left: lows of the effect -20 dB or more, highs unchanged");
-            ((mf2)(uintptr_t)W32(0x477964))(0, b1);                                  /* EQ HI fully right */
+            knob_mic_high(1.f);
             RUN(200, lo, hi);
             printf("     low %.4f (%.1f dB) high %.4f (%.1f dB)\n", lo, 20*log10(lo/0.5), hi, 20*log10(hi/0.5));
             MCHECK(fabs(20*log10(hi/0.5) - 6.0) < 1.0, "F4 EQ HI right: highs of the effect about +6 dB");
@@ -1078,7 +1098,10 @@ int main(int argc, char **argv)
             ((mf2)(uintptr_t)W32(0x47795c))(0, 1);                                   /* mic ON */
             RUN(200, lo, hi);
             MCHECK(fabs(lo - 0.5) < 0.02 && fabs(hi - 0.5) < 0.02, "F7 mic ON: FX EQ back to flat");
-            ((mf2)(uintptr_t)W32(0x477968))(0, bh); ((mf2)(uintptr_t)W32(0x477964))(0, bh);
+            knob_mic_low(1.f); ((mf2)(uintptr_t)W32(0x47795c))(0, 0);   /* turned for the mic, then mic OFF */
+            RUN(200, lo, hi);
+            MCHECK(fabs(lo - 0.5) < 0.02 && fabs(20*log10(hi/0.5) - 6.0) < 1.0, "F14 mic OFF: EQ LOW turned for the mic is flat, EQ HI untouched still +6 dB");
+            knob_mic_low(0.5f); knob_mic_high(0.5f);
             MCHECK(g_mic_calls >= 5, "F8 the mic's own handlers ran for every knob / switch change");
             MCHECK(system("grep -q CORE_READY /dev/shm/rrmods/rrmods.log") == 0, "M4 core ready");
             system("grep FXEQ /dev/shm/rrmods/rrmods.log");
@@ -1175,13 +1198,16 @@ int main(int argc, char **argv)
             { uint32_t k = 1000; float dry = (float)((on_at + k) % 100000) * 1e-5f, rev = (float)((anchor - k) % 100000) * 1e-5f;
               float got = hist[(on_at + k) % (48000 * 12)];
               MCHECK(fabsf(got - (0.5f * dry + 0.5f * rev)) < 1e-6f, "X9 LEVEL/DEPTH half: half track, half effect"); }
+            FX_BEATX_SWITCH();
+            memcpy(&obj[6], &half, 4);
             mk_choose(2, 1);                                                               /* REV ROLL -> OFF */
             for (int b = 0; b < 4; b++) BLK(1);
             { int ok = 1; for (int i = 0; i < 128; i++) if (fabsf(out[i] - (in[i] + 0.01f)) > 1e-7f) ok = 0;
               MCHECK(ok, "X10 extra OFF in the menu: the stock type is back at once"); }
+            FX_BEATX_FROM_OFF();
+            memcpy(&obj[6], &half, 4);
             /* X11 (d13 hardware): Beat FX OFF on a type with a tail -- the player adds the track
              * itself (dry gain 0 -> 1) and still calls the effect; d13 added the track twice */
-            mk_choose(2, 2);                                                               /* -> REV ROLL */
             ((uint8_t *)obj)[76] = 1; obj[7] = 100;
             for (int b = 0; b < 60; b++) BLK(1);
             SETG(0.f, 1.f, 256);
@@ -1627,6 +1653,7 @@ int main(int argc, char **argv)
             static const uint32_t WV[10] = { 0, 0x3a7678, 0x36088, 0x36104, 0x35cd8, 0x359a0, 0x2db30, 0x2db34, 0x36230, 0x2db38 };
             for (int i = 0; i < 10; i++) W32(0x3a7638 + 4 * i) = WV[i];
             stub(0x36088, s_wav_d1); stub(0x36104, s_wav_d0); stub(0x35cd8, s_wav_analyze);
+            stub(0x36900, (void *)fs_delete); fs_vt[1] = 0x36900;
             fs_vt[2] = (uint32_t)(uintptr_t)fs_len; fs_vt[4] = (uint32_t)(uintptr_t)fs_read; fs_vt[23] = (uint32_t)(uintptr_t)fs_set;
             SETCFG("rrfx = on\nflac = on\n");
             if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
@@ -1708,6 +1735,7 @@ int main(int argc, char **argv)
               *(uint32_t *)rd = 0x3a7640; strcpy((char *)track, "t44.wav");
               ((fof)(uintptr_t)0x2ec34)(rd, track);
               MCHECK(*(uint32_t *)rd == 0x3a7640 && LOGF("LOAD .wav source 0"), "L13 a WAV load is left exactly as stock (logged once)"); }
+            fx_flac();                                                        /* (harness_fixes.c) */
             /* d15: folder browsing reads title / length of a .flac through the WAV parser's slot */
             { typedef int (*waf)(void *, uint8_t *);
               static uint8_t info[2048]; uint32_t ctx[8] = { 0 };
@@ -1853,6 +1881,7 @@ int main(int argc, char **argv)
                   __builtin___clear_cache((char *)0x224f30, (char *)0x225190);
                   stub(0x1565e8, s_unlock);
                   for (int d = 0; d < 2; d++) { win[d][0] = 300u | 34u << 16; W32(0x1871310 + d * 4) = (uint32_t)(uintptr_t)win[d]; } }
+                fx_wave_files();
                 if (x3) {                           /* the export's analysis path for Alpha Night; beta's names another track */
                     write_anlz("/dev/shm/rrmods/wmedia/usb1/sda/PIONEER/USBANLZ/P009/00000101", "/Contents/Alpha Night.mp3", 1900);
                     pdb_anlz[0] = "/PIONEER/USBANLZ/P009/00000101/ANLZ0000.DAT"; pdb_anlz[1] = "/PIONEER/USBANLZ/P002/00000012/ANLZ0000.DAT";
@@ -1928,6 +1957,7 @@ int main(int argc, char **argv)
                 MCHECK(ov[33 * 320 + 10] != 0x1234 && ov[33 * 320 + 10] != 0, "V7 ... then 3-band (no stock in between)");
                 ro[1][1] = (uint32_t)(uintptr_t)other; OVFILL(1); ro[1][1] = (uint32_t)(uintptr_t)impl[1]; OVFILL(1);
                 MCHECK(ov[33 * 320 + 10] == 0x1234, "V8 d28: deck 2 back to its track without analysis: stock at once (the worker found none)");
+                if (!x3) fx_wave(&ro[0][1], ov, &ovwin, win[0]);                  /* (harness_fixes.c) */
                 #define WLOG(pat) (system("grep -q '" pat "' /dev/shm/rrmods/rrmods.log") == 0)
                 #define WCOUNT(pat) ((int)(system("exit $(grep -c '" pat "' /dev/shm/rrmods/rrmods.log)") >> 8))
                 if (x3) {
@@ -2043,7 +2073,8 @@ int main(int argc, char **argv)
                 printf("\nRESULT %s (%d failures)\n", fails ? "FAIL" : "ALL_PASS", fails);
                 return fails ? 1 : 0;
             }
-            SETCFG("rrfx = on\nslip = on\nbrowse = off\n");
+            g_aux_att = 0;
+            SETCFG("rrfx = on\nslip = on\nbrowse = off\nparameter = on\n");
             if (!dlopen("./" RRM_LIB, RTLD_NOW)) { printf("DLOPEN FAIL %s\n", dlerror()); return 2; }
             usleep(700000);
             MCHECK(CLOG("SLIP_CTL_READY SHIFT + MEMORY = SLIP") && CLOG("MODULE slip ON") && CLOG("MODULE slipprobe OFF") && CLOG("MODULE pmwatch OFF"),
@@ -2076,6 +2107,7 @@ int main(int argc, char **argv)
             MCHECK(g_fvsa[0] == 255 && g_fvsa[1] == 0 && calls == 2 && g_onkey_calls == c + 3 &&
                    CLOG("SLIP_BRAKE deck 1 vinyl speed adjust value 255"),
                    "L5 SHIFT + AUX: deck 1 brake value 1023 >> 2 = 255 (one call per new value), AUX held back while SHIFT is held, logged");
+            MCHECK(pickup_shift_aux(mi), "L5b the AUX knob moved with SHIFT: PARAMETER stays, no jump, until the knob comes by there");
             /* d27: SLIP back on after a load (deck 1 wants it from L2; deck 2 never had it) */
             #define REC(d) (*(volatile uint32_t *)(uintptr_t)(0x1e291a4 + 0x1610 + (d) * 0x5c))
             MCHECK(CLOG("SLIP_DECK_READY SLIP after load ON, Needle Lock LOCK (stored; needle search later), brake times from the player") &&
@@ -2682,6 +2714,7 @@ int main(int argc, char **argv)
                    "N25 d28: SHIFT + TAG LIST = Screenshot (press and release kept); without browse it says so");
             c0 = g_onkey_calls; KEY(0x0209, 0, 0, 0); KEY(0x0209, 0, 2, 0); WAIT();
             MCHECK(g_onkey_calls == c0 + 2 && LOGCOUNT("MENU_SHOT SHIFT", 1), "N25 plain TAG LIST stays stock");
+            FX_CFX_OFF_PLAYING();
             /* menu thread stuck (message thread busy 2.5 s while applying a Beat FX) */
             OPEN(); TURN(1); PUSH(); TURN(1);
             g_msg_sleep_ms = 2500; KEY(0x4206, 0, 0, 0); usleep(1800000);
@@ -2780,6 +2813,7 @@ int main(int argc, char **argv)
             MCHECK(stock, "M2 one Beat FX slot not stock: rrfx refuses, the other 6 slots untouched");
             MCHECK(system("grep -q 'PATCH_GROUP_REFUSED MasterInnards::onEv_BeatFxBeat' /dev/shm/rrmods/rrmods.log") == 0 &&
                    system("grep -q 'MODULE rrfx REFUSED' /dev/shm/rrmods/rrmods.log") == 0, "M2 log names the slot and MODULE rrfx REFUSED");
+            fx_rrfx_refused(mixer);
         }
         MCHECK(SLOT(0, 4) != STOCK(0, 4) && SLOT(1, 4) != STOCK(1, 4) &&
                system("grep -q 'CFX_INSTALLED ch=1 id=1 slot=pitch -> CRUSH' /dev/shm/rrmods/rrmods.log") == 0,
@@ -2912,6 +2946,9 @@ int main(int argc, char **argv)
     v_type(mi, 3); trace[0] = 0;
     KEY(R, 0); KEY(R, 2);
     expect("G7 switch cancels select mode (stub switch leaves code60)", "ORIG_beat(1,code60=0);");
+    v_type(mi, 1); KEY(L, 0); usleep(30000); KEY(R, 0); usleep(600000); v_type(mi, 3); usleep(900000); KEY(L, 2); KEY(R, 2); trace[0] = 0;
+    KEY(R, 0); KEY(R, 2);
+    expect("G7b switch moved while both arrows are held: no select mode on release", "ORIG_beat(1,code60=0);");
     /* G8: 1.3 s hold now enters select mode (HOLD_MS 1200) */
     v_type(mi, 1); mi[15] = 1; ((uint8_t *)mi)[68] = 1; trace[0] = 0;
     KEY(L, 0); usleep(4000); KEY(R, 0); usleep(1300000); KEY(L, 2); KEY(R, 2);
@@ -2994,16 +3031,19 @@ int main(int argc, char **argv)
     usleep(5500000);
     CHECK(system("grep -q 'CFX_CPU CRUSH id=0 blocks=' /dev/shm/rrmods/rrmods.log") == 0, "C5 CPU report logged for CH1");
     CHECK(system("grep -q 'CFX_CPU CRUSH id=1' /dev/shm/rrmods/rrmods.log") != 0, "C5 no CPU report for CH2 (never ran)");
-    /* remove the file: stock pointers back; CH1 keeps playing its object until switched */
+    CHECK(system("grep -q -E 'CFX_CPU CRUSH id=0 blocks=.* timed=[1-9][0-9]* avg=' /dev/shm/rrmods/rrmods.log") == 0, "C5b one block in 17 timed");
+    /* remove the file: stock pointers back; the engine switches CH1 over (type running != selected) */
+    ic[0][17] = 4;
     CFXOFF();
     CHECK(SLOT(0, 4) == STOCK(0, 4) && SLOT(1, 4) == STOCK(1, 4), "C6 file removed: both Pitch slots stock again");
-    CHECK(ic[0][10] == (uint32_t)(uintptr_t)o0 && system("grep -q 'still playing until its button changes' /dev/shm/rrmods/rrmods.log") == 0,
-          "C6 active CH1 object left valid and reported");
+    CHECK(ic[0][10] == (uint32_t)(uintptr_t)o0 && ic[0][16] == 0 && ic[0][17] == 4 && o0[8] == 1 &&
+          system("grep -q 'slot=pitch CRUSH -> stock, running: engine switches it over now (colorfx = off)' /dev/shm/rrmods/rrmods.log") == 0,
+          "C6 CH1 plays Crush: the engine is told to switch to stock Pitch, the object left valid");
     CFXREQ("crush");                                 /* re-arm while CH1 still plays the old object */
     CHECK(SLOT(0, 4) != STOCK(0, 4) && SLOT(0, 4) != (uint32_t)(uintptr_t)o0,
           "C6 re-arm while the old object still plays: accepted, fresh object");
     CFXOFF();
-    ic[0][10] = STOCK(0, 0); ic[0][16] = 0;          /* CH1 back to Off */
+    ic[0][10] = STOCK(0, 0); ic[0][16] = ic[0][17] = 0;   /* CH1 back to Off */
     /* all-or-nothing: one wrong vptr on CH2 -> nothing changes anywhere */
     so[1][2][0] = 0x12345678;
     CFXREQ("crush");
